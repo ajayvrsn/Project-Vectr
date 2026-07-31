@@ -1,0 +1,6 @@
+{
+  "name": "Vectr.",
+  "description": "Production-grade Vectr issue tracking system with Kanban board, backlog planning, sprint management, epics, analytics, REST API & OpenAPI docs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
