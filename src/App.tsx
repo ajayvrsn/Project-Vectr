@@ -117,7 +117,7 @@ export default function App() {
       setSprints(sprintsRes.sprints || []);
       setIssues(issuesRes.issues || []);
     } catch (err) {
-      console.error('Failed to load Jira workspace data:', err);
+      console.error('Failed to load Vectr. workspace data:', err);
     } finally {
       setLoading(false);
     }

@@ -509,7 +509,7 @@ router.get('/openapi.json', (req: Request, res: Response) => {
   res.json({
     openapi: '3.0.3',
     info: {
-      title: 'Jira Issue Tracking System API',
+      title: 'Vectr. Issue Tracking System API',
       version: '1.0.0',
       description: 'Production-ready REST API for issue management, sprints, epics, comments, and analytics.'
     },

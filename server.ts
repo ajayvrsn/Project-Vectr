@@ -20,7 +20,7 @@ async function startServer() {
   app.get('/api/health', (req, res) => {
     res.json({
       status: 'ok',
-      service: 'Jira Issue Tracker Engine',
+      service: 'Vectr. Issue Tracker Engine',
       version: '1.0.0',
       timestamp: new Date().toISOString()
     });
@@ -42,7 +42,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Jira Backend Server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Vectr. Backend Server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
