@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { searchIssues } from './issueSearch';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { BoardView } from './components/BoardView';
@@ -405,16 +406,7 @@ export default function App() {
     }
   };
 
-  // Global search filtering
-  const displayIssues = issues.filter(i => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      i.key.toLowerCase().includes(q) ||
-      i.summary.toLowerCase().includes(q) ||
-      i.description.toLowerCase().includes(q)
-    );
-  });
+  const displayIssues = searchIssues(issues, searchQuery, users, currentUser?.id);
 
   // Render Authentication Page if not logged in
   if (!isAuthenticated) {
