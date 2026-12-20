@@ -40,7 +40,8 @@ jobs:
 
       - name: Check the container API and workspace
         run: |
-          docker run --rm -d --name vectr-test -p 127.0.0.1:3000:3000 vectr:ci
+          docker run --rm --init -d --name vectr-test -p 127.0.0.1:3000:3000 vectr:ci
           trap 'docker stop vectr-test' EXIT
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | jq -e '.status == "ok"'
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 -o health.json http://127.0.0.1:3000/api/health
+          jq -e '.status == "ok"' health.json
           curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
