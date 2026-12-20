@@ -42,8 +42,8 @@ Vectr is a modern, high-performance Agile project management platform and develo
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/your-username/vectr-agile-workspace.git
-   cd vectr-agile-workspace
+   git clone https://github.com/ajayvrsn/Project-Vectr.git
+   cd Project-Vectr
    ```
 
 2. **Install dependencies**:
@@ -86,11 +86,13 @@ Vectr is a modern, high-performance Agile project management platform and develo
 5. Configure the `PORT` environment variable (defaults to `3000`).
 
 ### Option 3: Docker Deployment
-Build and run the container using standard Docker commands:
+From the repository root, build the app and run it on localhost. The image serves the compiled UI and API on port 3000.
 ```bash
 docker build -t vectr-app .
-docker run -p 3000:3000 vectr-app
+docker run --rm -p 127.0.0.1:3000:3000 vectr-app
 ```
+
+Open [the workspace](http://localhost:3000) and check [the health endpoint](http://localhost:3000/api/health) for `"status":"ok"`. Use sample data only. The preview API stores projects and issues in memory, so restarting the container clears them even when Compose starts PostgreSQL.
 
 ---
 
