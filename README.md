@@ -9,6 +9,7 @@ Vectr is a modern, high-performance Agile project management platform and develo
 ### 📋 Agile Workspace
 - **Interactive Kanban Board**: Dynamic status columns (`To Do`, `In Progress`, `In Review`, `Done`) with touch-friendly swipe navigation on mobile and tablet devices.
 - **Backlog & Sprint Planner**: Flexible backlog management with story point estimation, priority tagging (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), and active sprint assignments.
+- **Sprint progress**: The backlog keeps issue completion and point totals visible when you collapse a sprint. Searching changes which rows you see while progress reflects the entire sprint.
 - **Backlog CSV**: Use **Export CSV** in the Backlog section to download matching unscheduled issues in the selected project, with assignee and epic names.
 - **Duplicate an issue**: Open an issue and select **Duplicate** to edit a copy before saving it. Copies start in the backlog with a new key. Comments, attachments and history stay with the original.
 - **Issue search**: Combine keywords with `type:bug`, `priority:high`, `status:in-progress`, `label:api`, and `assignee:me` in the header. Assignees also match a name fragment or `unassigned`. Press Escape to clear the search.

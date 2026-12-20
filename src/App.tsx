@@ -543,6 +543,7 @@ export default function App() {
               {activeView === 'backlog' && (
                 <BacklogView
                   issues={displayIssues}
+                  projectIssues={issues}
                   sprints={sprints}
                   epics={epics}
                   users={users}

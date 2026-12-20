@@ -15,11 +15,13 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Issue, Sprint, Epic, User, IssueStatus } from '../types';
+import { sprintProgress } from '../sprintProgress';
 import { downloadBacklog } from '../backlogCsv';
 import { renderTypeIcon, renderPriorityIcon } from './BoardView';
 
 interface BacklogViewProps {
   issues: Issue[];
+  projectIssues: Issue[];
   sprints: Sprint[];
   epics: Epic[];
   users: User[];
@@ -31,6 +33,7 @@ interface BacklogViewProps {
 
 export const BacklogView: React.FC<BacklogViewProps> = ({
   issues,
+  projectIssues,
   sprints,
   epics,
   users,
@@ -79,10 +82,7 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
       <div className="space-y-6">
         {sprints.map((sprint) => {
           const sprintIssues = issues.filter(i => i.sprintId === sprint.id);
-          const totalPoints = sprintIssues.reduce((acc, curr) => acc + (curr.storyPoints || 0), 0);
-          const completedPoints = sprintIssues
-            .filter(i => i.status === 'DONE')
-            .reduce((acc, curr) => acc + (curr.storyPoints || 0), 0);
+          const { done, total, percent, completedPoints, totalPoints } = sprintProgress(projectIssues, sprint.id);
           const isCollapsed = collapsedSprints[sprint.id];
 
           return (
@@ -93,7 +93,7 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
               {/* Sprint Header */}
               <div className="p-3 bg-zinc-100/80 dark:bg-[#18181C] border-b border-zinc-200/90 dark:border-[#222226] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <button onClick={() => toggleSprint(sprint.id)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
+                  <button aria-expanded={!isCollapsed} aria-label={`Toggle ${sprint.name}`} onClick={() => toggleSprint(sprint.id)} className="text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
                     {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
                   <h2 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-2">
@@ -108,7 +108,9 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
                       {sprint.status}
                     </span>
                   </h2>
-                  <span className="text-xs text-zinc-500 font-mono">({sprintIssues.length} issues)</span>
+                  {sprintIssues.length !== total && (
+                    <span className="text-xs text-zinc-500">{sprintIssues.length} matching</span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-4 text-xs">
@@ -123,13 +125,28 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
                   {/* Points breakdown */}
                   <div className="flex items-center gap-1 font-mono text-xs">
                     <span className="bg-emerald-50 text-emerald-800 font-bold px-2 py-0.5 rounded-md border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                      {completedPoints} done
+                      {completedPoints} pts done
                     </span>
                     <span className="bg-zinc-100 text-zinc-800 font-bold px-2 py-0.5 rounded-md border border-zinc-200 dark:bg-[#1C1C20] dark:text-white dark:border-[#2E2E36]">
                       {totalPoints} total pts
                     </span>
                   </div>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-xs font-medium border-b border-zinc-200/70 dark:border-zinc-800">
+                {total ? (
+                  <>
+                    <span>{done} of {total} issues done</span>
+                    <progress
+                      className="flex-1 min-w-16 h-2 accent-emerald-600 dark:accent-[#CCFF00]"
+                      aria-label={`${sprint.name} completion`}
+                      max={total}
+                      value={done}
+                    />
+                    <span className="tabular-nums">{percent}%</span>
+                  </>
+                ) : <span>No issues planned</span>}
               </div>
 
               {/* Sprint Goal Banner */}
@@ -144,7 +161,7 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
                 <div className="divide-y divide-zinc-200/80 dark:divide-[#222226] bg-white dark:bg-[#121215]">
                   {sprintIssues.length === 0 ? (
                     <div className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                      No issues assigned to this sprint. Move issues here from Backlog.
+                      {total ? 'No issues in this sprint match your search.' : 'Move issues here from the backlog.'}
                     </div>
                   ) : (
                     sprintIssues.map((issue) => {
