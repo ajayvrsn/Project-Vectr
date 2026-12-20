@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Download,
   Plus,
   Play,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { Issue, Sprint, Epic, User, IssueStatus } from '../types';
+import { downloadBacklog } from '../backlogCsv';
 import { renderTypeIcon, renderPriorityIcon } from './BoardView';
 
 interface BacklogViewProps {
@@ -234,11 +236,20 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
 
       {/* Backlog Section */}
       <div className="mt-8 bg-white dark:bg-[#121215] rounded-xl border border-zinc-200/90 dark:border-[#222226] overflow-hidden shadow-xs">
-        <div className="p-3 bg-zinc-100/80 dark:bg-[#18181C] border-b border-zinc-200/90 dark:border-[#222226] flex items-center justify-between">
+        <div className="p-3 bg-zinc-100/80 dark:bg-[#18181C] border-b border-zinc-200/90 dark:border-[#222226] flex flex-wrap gap-3 items-center justify-between">
           <h2 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-2">
             <span>Backlog</span>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">({backlogIssues.length} issues)</span>
           </h2>
+          <button
+            className="ml-auto flex items-center gap-1 text-xs font-bold hover:underline disabled:opacity-50 disabled:no-underline"
+            disabled={!backlogIssues.length}
+            onClick={() => downloadBacklog(backlogIssues, users, epics)}
+            title="Download visible backlog issues"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
           <button
             onClick={onOpenCreateIssue}
             className="text-xs text-zinc-900 dark:text-[#CCFF00] hover:underline font-bold flex items-center gap-1"
@@ -251,7 +262,7 @@ export const BacklogView: React.FC<BacklogViewProps> = ({
         <div className="divide-y divide-zinc-200/80 dark:divide-[#222226] bg-white dark:bg-[#121215]">
           {backlogIssues.length === 0 ? (
             <div className="p-6 text-center text-xs text-zinc-500">
-              Backlog is empty! All issues are scheduled in active sprints.
+              No backlog issues to show. Check your search or create an issue.
             </div>
           ) : (
             backlogIssues.map((issue) => {
