@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import {
@@ -166,7 +167,7 @@ router.post('/projects', (req: Request, res: Response) => {
   const currentUserId = (req as any).user?.id || 'user-1';
 
   const newProj = {
-    id: `proj-${Date.now()}`,
+    id: `proj-${randomUUID()}`,
     key: (key || name.substring(0, 4)).toUpperCase(),
     name,
     description: description || '',
@@ -329,11 +330,12 @@ router.post('/issues', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Summary is required' });
   }
 
-  const projId = projectId || PROJECTS[0].id;
+  const projId = projectId || PROJECTS[0]?.id;
   const newIssueKey = generateIssueKey(projId);
+  if (!newIssueKey) return res.status(404).json({ error: 'Project not found' });
 
   const newIssue: Issue = {
-    id: `issue-${Date.now()}`,
+    id: `issue-${randomUUID()}`,
     key: newIssueKey,
     summary,
     description: description || '',
@@ -386,6 +388,9 @@ router.patch('/issues/:id', (req: Request, res: Response) => {
   const updatedIssue: Issue = {
     ...existing,
     ...updates,
+    id: existing.id,
+    key: existing.key,
+    projectId: existing.projectId,
     updatedAt: new Date().toISOString()
   };
 

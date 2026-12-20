@@ -27,12 +27,14 @@ export let ACTIVITY_LOGS: ActivityLog[] = [];
 
 export let ATTACHMENTS: Attachment[] = [];
 
-// Helper Functions for Data Operations
+// Match the lifetime of the in-memory store. Projects can share a key prefix.
+const lastIssueNumbers = new Map<string, number>();
 export function generateIssueKey(projectId: string): string {
   const project = PROJECTS.find(p => p.id === projectId);
-  const keyPrefix = project ? project.key : 'PROJ';
-  const count = ISSUES.filter(i => i.projectId === projectId).length + 101;
-  return `${keyPrefix}-${count}`;
+  if (!project) return undefined;
+  const number = (lastIssueNumbers.get(project.key) ?? 100) + 1;
+  lastIssueNumbers.set(project.key, number);
+  return `${project.key}-${number}`;
 }
 
 export function addActivityLog(issueId: string, userId: string, field: string, oldValue: string, newValue: string) {
