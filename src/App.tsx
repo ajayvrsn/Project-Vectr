@@ -45,9 +45,12 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
-  const [issues, setIssues] = useState<Issue[]>([]);
-  const [epics, setEpics] = useState<Epic[]>([]);
-  const [sprints, setSprints] = useState<Sprint[]>([]);
+  const [allIssues, setIssues] = useState<Issue[]>([]);
+  const [allEpics, setEpics] = useState<Epic[]>([]);
+  const [allSprints, setSprints] = useState<Sprint[]>([]);
+  const issues = allIssues.filter(issue => issue.projectId === currentProject?.id);
+  const epics = allEpics.filter(epic => epic.projectId === currentProject?.id);
+  const sprints = allSprints.filter(sprint => sprint.projectId === currentProject?.id);
 
   const [activeView, setActiveView] = useState<'board' | 'backlog' | 'epics' | 'analytics' | 'api-docs' | 'architecture'>('board');
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
@@ -56,6 +59,7 @@ export default function App() {
   const [selectedIssueAttachments, setSelectedIssueAttachments] = useState<Attachment[]>([]);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [duplicateSource, setDuplicateSource] = useState<Issue>();
   const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -202,6 +206,8 @@ export default function App() {
     epicId?: string;
     sprintId?: string;
     projectId: string;
+    labels?: string[];
+    components?: string[];
   }) => {
     try {
       const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
@@ -216,10 +222,12 @@ export default function App() {
 
       if (res.issue) {
         setIssues(prev => [res.issue, ...prev]);
+        return true;
       }
     } catch (err) {
       console.error('Failed to create issue:', err);
     }
+    return false;
   };
 
   // Update Issue Status
@@ -580,6 +588,11 @@ export default function App() {
           onUpdateIssue={handleUpdateIssue}
           onAddComment={handleAddComment}
           onAddAttachment={handleAddAttachment}
+          onDuplicate={() => {
+            setDuplicateSource(selectedIssue);
+            setSelectedIssue(null);
+            setIsCreateModalOpen(true);
+          }}
           onDeleteIssue={handleDeleteIssue}
         />
       )}
@@ -591,7 +604,11 @@ export default function App() {
           users={users}
           epics={epics}
           sprints={sprints}
-          onClose={() => setIsCreateModalOpen(false)}
+          source={duplicateSource}
+          onClose={() => {
+            setDuplicateSource(undefined);
+            setIsCreateModalOpen(false);
+          }}
           onCreateIssue={handleCreateIssue}
         />
       )}
