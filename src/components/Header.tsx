@@ -227,11 +227,16 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Right Section: Search, Theme Toggle, Notification & User Profile Switcher */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Global Search Bar */}
-          <div className="relative w-20 xs:w-32 sm:w-44 focus-within:w-28 xs:focus-within:w-40 sm:focus-within:w-56 transition-all duration-200">
+          <div className="group relative w-20 xs:w-32 sm:w-44 focus-within:w-28 xs:focus-within:w-40 sm:focus-within:w-56 transition-all duration-200">
             <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`} />
             <input
-              type="text"
-              placeholder="Search..."
+              type="search"
+              aria-label="Search issues"
+              aria-describedby="issue-search-help"
+              placeholder="Search issues"
+              onKeyDown={event => {
+                if (event.key === 'Escape') setSearchQuery('');
+              }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className={`w-full h-8 sm:h-9 text-xs rounded-full pl-7 sm:pl-8 pr-2.5 border focus:outline-none transition ${
@@ -240,6 +245,9 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'bg-zinc-100 text-zinc-900 placeholder-zinc-400 border-zinc-200 focus:bg-white focus:border-zinc-400 focus:ring-1 focus:ring-zinc-400'
               }`}
             />
+            <span id="issue-search-help" className={`hidden group-focus-within:block absolute right-0 top-full mt-1 w-56 p-3 rounded-lg text-xs leading-5 shadow-lg border z-50 ${isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-200' : 'bg-white border-zinc-200 text-zinc-800'}`}>
+              Combine keywords with filters like <code>type:bug priority:high status:in-progress label:api assignee:me</code>. Press Escape to clear.
+            </span>
           </div>
 
           {/* Dark / Light Theme Toggle Button */}
@@ -386,4 +394,3 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
-

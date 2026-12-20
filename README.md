@@ -9,6 +9,7 @@ Vectr is a modern, high-performance Agile project management platform and develo
 ### 📋 Agile Workspace
 - **Interactive Kanban Board**: Dynamic status columns (`To Do`, `In Progress`, `In Review`, `Done`) with touch-friendly swipe navigation on mobile and tablet devices.
 - **Backlog & Sprint Planner**: Flexible backlog management with story point estimation, priority tagging (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), and active sprint assignments.
+- **Issue search**: Combine keywords with `type:bug`, `priority:high`, `status:in-progress`, `label:api`, and `assignee:me` in the header. Assignees also match a name fragment or `unassigned`. Press Escape to clear the search.
 - **Roadmap & Epics**: High-level initiative tracking with progress meters and target date milestone monitoring.
 - **Velocity & Analytics**: Comprehensive report dashboards featuring story point burn-down, issue type breakdown, and team sprint velocity charts powered by Recharts.
 
