@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { X, Plus, Bookmark, Bug, CheckSquare, Layers } from 'lucide-react';
-import { IssueType, IssuePriority, User, Epic, Sprint, Project } from '../types';
+import { Issue, IssueType, IssuePriority, User, Epic, Sprint, Project } from '../types';
 
 interface CreateIssueModalProps {
   currentProject: Project;
+  source?: Issue;
   users: User[];
   epics: Epic[];
   sprints: Sprint[];
@@ -18,35 +19,43 @@ interface CreateIssueModalProps {
     epicId?: string;
     sprintId?: string;
     projectId: string;
-  }) => void;
+    labels?: string[];
+    components?: string[];
+  }) => Promise<boolean>;
 }
 
 export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   currentProject,
+  source,
   users,
   epics,
   sprints,
   onClose,
   onCreateIssue
 }) => {
-  const [summary, setSummary] = useState('');
-  const [description, setDescription] = useState('');
-  const [type, setType] = useState<IssueType>('STORY');
-  const [priority, setPriority] = useState<IssuePriority>('MEDIUM');
-  const [storyPoints, setStoryPoints] = useState(3);
-  const [assigneeId, setAssigneeId] = useState<string>('');
-  const [epicId, setEpicId] = useState<string>('');
-  const [sprintId, setSprintId] = useState<string>(sprints[0]?.id || '');
+  const [summary, setSummary] = useState(source ? `Copy of ${source.summary}` : '');
+  const [description, setDescription] = useState(source?.description ?? '');
+  const [type, setType] = useState<IssueType>(source?.type ?? 'STORY');
+  const [priority, setPriority] = useState<IssuePriority>(source?.priority ?? 'MEDIUM');
+  const [storyPoints, setStoryPoints] = useState(source?.storyPoints ?? 3);
+  const [assigneeId, setAssigneeId] = useState(users.find(u => u.id === source?.assigneeId)?.id ?? '');
+  const [epicId, setEpicId] = useState(epics.find(e => e.id === source?.epicId)?.id ?? '');
+  const [sprintId, setSprintId] = useState(source ? '' : sprints[0]?.id ?? '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!summary.trim()) {
       setError('Issue Summary is required');
       return;
     }
 
-    onCreateIssue({
+    setSaving(true);
+    const saved = await onCreateIssue({
+      labels: source?.labels,
+      components: source?.components,
       summary,
       description,
       type,
@@ -58,7 +67,9 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
       projectId: currentProject.id
     });
 
-    onClose();
+    setSaving(false);
+    if (saved) onClose();
+    else setError('Could not save this issue. Please try again.');
   };
 
   return (
@@ -71,9 +82,9 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
         <div className="px-6 py-4 bg-[#F4F5F7] dark:bg-[#18181C] border-b border-[#DFE1E6] dark:border-[#222226] flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-[#172B4D] dark:text-white text-base">
             <Plus className="w-5 h-5 text-[#0052CC] dark:text-[#CCFF00]" />
-            <span>Create Issue in {currentProject.name}</span>
+            <span>{source ? 'Duplicate ' + source.key : 'Create Issue'} in {currentProject.name}</span>
           </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-[#EBECF0] dark:hover:bg-[#27272A] text-[#5E6C84] dark:text-zinc-400 hover:text-[#172B4D] dark:hover:text-white transition">
+          <button disabled={saving} onClick={onClose} className="p-1 rounded hover:bg-[#EBECF0] dark:hover:bg-[#27272A] text-[#5E6C84] dark:text-zinc-400 hover:text-[#172B4D] dark:hover:text-white transition">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -94,6 +105,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
                 <option value="STORY">🟢 Story</option>
                 <option value="BUG">🔴 Bug</option>
                 <option value="TASK">🔵 Task</option>
+                <option value="SUBTASK">Subtask</option>
                 <option value="EPIC">🟣 Epic</option>
               </select>
             </div>
@@ -213,6 +225,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
           <div className="pt-4 border-t border-[#DFE1E6] dark:border-[#222226] flex items-center justify-end gap-3">
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
               className="px-4 py-2 bg-[#EBECF0] hover:bg-[#DFE1E6] text-[#172B4D] dark:bg-[#1C1C20] dark:hover:bg-[#27272A] dark:text-white font-semibold rounded transition"
             >
@@ -220,9 +233,10 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="px-5 py-2 bg-[#0052CC] hover:bg-[#0065FF] text-white dark:bg-[#CCFF00] dark:text-black dark:hover:bg-[#B8E600] font-bold rounded shadow-xs transition"
             >
-              Create Issue
+              {saving ? 'Saving…' : source ? 'Create Copy' : 'Create Issue'}
             </button>
           </div>
         </form>

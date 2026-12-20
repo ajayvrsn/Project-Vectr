@@ -5,6 +5,7 @@ import {
   Paperclip,
   Clock,
   History,
+  Copy,
   Trash2,
   Check,
   Edit2,
@@ -36,6 +37,7 @@ interface IssueDetailModalProps {
   onUpdateIssue: (issueId: string, updates: Partial<Issue>) => void;
   onAddComment: (issueId: string, content: string) => void;
   onAddAttachment: (issueId: string, fileName: string, fileUrl: string) => void;
+  onDuplicate: () => void;
   onDeleteIssue: (issueId: string) => void;
 }
 
@@ -52,6 +54,7 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
   onUpdateIssue,
   onAddComment,
   onAddAttachment,
+  onDuplicate,
   onDeleteIssue
 }) => {
   if (!issue) return null;
@@ -106,6 +109,15 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={onDuplicate}
+              title="Duplicate issue"
+              aria-label="Duplicate issue"
+              className="flex items-center gap-1.5 p-1.5 rounded text-xs hover:bg-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Copy className="w-4 h-4" />
+              <span className="hidden sm:inline">Duplicate</span>
+            </button>
             <button
               onClick={() => {
                 if (confirm(`Are you sure you want to delete ${issue.key}?`)) {
