@@ -1,52 +1,46 @@
+import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
-import path from 'path';
-import apiRouter from './server/api.js';
+import path from 'node:path';
+import { createApi } from './server/api.js';
+import { openDatabase } from './server/db.js';
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
-
-  // Middlewares
-  app.use(cors());
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true }));
-
-  // API Routes
-  app.use('/api/v1', apiRouter);
-
-  // Health check
-  app.get('/api/health', (req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'Vectr. Issue Tracker Engine',
-      version: '1.0.0',
-      timestamp: new Date().toISOString()
-    });
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST || '127.0.0.1';
+  const db = openDatabase(process.env.VECTR_DB);
+  app.disable('x-powered-by');
+  app.set('query parser', 'simple');
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+    next();
   });
+  app.get('/api/health', (_req, res) => {
+    db.prepare('SELECT 1').get();
+    res.json({ status: 'ok', service: 'Vectr', timestamp: new Date().toISOString() });
+  });
+  app.use('/api/v1', express.json({ limit: '128kb', inflate: false }), createApi(db));
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown API route.' }));
+  const errors: express.ErrorRequestHandler = (error, _req, res, _next) => {
+    const status = [400, 413, 415].includes(error.status) ? error.status : 500;
+    if (status === 500) console.error(error);
+    res.status(status).json({ error: status === 500 ? 'Server error. Please retry.' : 'Invalid request body.' });
+  };
+  app.use(errors);
 
-  // Vite middleware for development vs Static serving for production
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
+  if (process.argv.includes('--dev') && process.env.NODE_ENV !== 'production') {
+    const { createServer } = await import('vite');
+    const vite = await createServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    const dist = path.resolve('dist');
+    app.use('/assets', express.static(path.join(dist, 'assets')));
+    app.get(['/', '/index.html'], (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Vectr. Backend Server listening on http://localhost:${PORT}`);
-  });
+  app.listen(port, host, () => console.log(`Vectr listening on http://${host}:${port}`));
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+startServer().catch(error => {
+  console.error('Failed to start Vectr', error);
   process.exit(1);
 });

@@ -1,28 +1,9 @@
+import { Avatar } from './Avatar';
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
-import {
-  X,
-  MessageSquare,
-  Paperclip,
-  Clock,
-  History,
-  Copy,
-  Trash2,
-  Check,
-  Edit2,
-  Send,
-  UploadCloud,
-  FileText,
-  Bookmark,
-  Bug,
-  CheckSquare,
-  Layers,
-  ChevronDown,
-  User as UserIcon,
-  Flame,
-  Download
-} from 'lucide-react';
-import { Issue, Comment, ActivityLog, Attachment, User, Epic, Sprint, IssueStatus, IssuePriority, IssueType } from '../types';
-import { renderTypeIcon, renderPriorityIcon } from './BoardView';
+import { X, MessageSquare, History, Copy, Trash2, Edit2, Send, Link2, ExternalLink } from 'lucide-react';
+import { Issue, Comment, ActivityLog, Attachment, User, Epic, Sprint, IssueStatus, IssuePriority } from '../types';
+import { renderTypeIcon } from './BoardView';
 
 interface IssueDetailModalProps {
   issue: Issue | null;
@@ -34,9 +15,11 @@ interface IssueDetailModalProps {
   sprints: Sprint[];
   currentUser: User;
   onClose: () => void;
-  onUpdateIssue: (issueId: string, updates: Partial<Issue>) => void;
-  onAddComment: (issueId: string, content: string) => void;
-  onAddAttachment: (issueId: string, fileName: string, fileUrl: string) => void;
+  busy: boolean;
+  error: string;
+  onUpdateIssue: (issueId: string, updates: Partial<Issue>) => Promise<boolean>;
+  onAddComment: (issueId: string, content: string) => Promise<boolean>;
+  onAddAttachment: (issueId: string, fileUrl: string) => Promise<boolean>;
   onDuplicate: () => void;
   onDeleteIssue: (issueId: string) => void;
 }
@@ -51,6 +34,8 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
   sprints,
   currentUser,
   onClose,
+  busy,
+  error,
   onUpdateIssue,
   onAddComment,
   onAddAttachment,
@@ -65,98 +50,85 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
   const [descriptionText, setDescriptionText] = useState(issue.description || '');
   const [uploadFileName, setUploadFileName] = useState('');
 
-  const handleSaveDescription = () => {
-    onUpdateIssue(issue.id, { description: descriptionText });
-    setIsEditingDescription(false);
+  const [summary, setSummary] = useState(issue.summary);
+  const handleSaveDescription = async () => {
+    if (await onUpdateIssue(issue.id, { summary, description: descriptionText })) setIsEditingDescription(false);
   };
-
-  const handlePostComment = (e: React.FormEvent) => {
+  const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
-    onAddComment(issue.id, commentText);
-    setCommentText('');
+    if (commentText.trim() && await onAddComment(issue.id, commentText)) setCommentText('');
   };
-
-  const handleFileUpload = (e: React.FormEvent) => {
+  const handleFileUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uploadFileName.trim()) return;
-    onAddAttachment(
-      issue.id,
-      uploadFileName,
-      'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80'
-    );
-    setUploadFileName('');
+    if (await onAddAttachment(issue.id, uploadFileName)) setUploadFileName('');
   };
 
-  const currentAssignee = users.find(u => u.id === issue.assigneeId);
   const currentReporter = users.find(u => u.id === issue.reporterId);
-  const currentEpic = epics.find(e => e.id === issue.epicId);
-  const currentSprint = sprints.find(s => s.id === issue.sprintId);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-end transition-opacity animate-in fade-in">
+    <Dialog title={issue.key} onClose={onClose} busy={busy} drawer>
       <div
         id="vectr-issue-detail-drawer"
-        className="w-full max-w-4xl bg-white dark:bg-[#121215] h-full shadow-2xl flex flex-col overflow-hidden text-[#172B4D] dark:text-zinc-100 transition-colors duration-200"
+        className="w-full max-w-4xl bg-[var(--surface)] h-full shadow-2xl flex flex-col overflow-hidden text-[var(--ink)] transition-colors duration-200"
       >
         {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-[#DFE1E6] dark:border-[#222226] flex items-center justify-between gap-4 bg-[#F4F5F7] dark:bg-[#18181C]">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#5E6C84] dark:text-zinc-400">
+        <div className="px-3 sm:px-6 py-4 border-b border-[var(--line)] flex items-center justify-between gap-4 bg-[var(--wash)]">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--muted)]">
             {renderTypeIcon(issue.type)}
-            <span className="font-mono font-bold text-[#172B4D] dark:text-white text-sm">{issue.key}</span>
-            <span>/</span>
-            <span>Issue Details</span>
+            <span className="tabular-nums font-bold text-[var(--ink)] text-sm">{issue.key}</span>
+            <span className="hidden sm:inline">/ Issue details</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <button disabled={busy}
               onClick={onDuplicate}
               title="Duplicate issue"
               aria-label="Duplicate issue"
-              className="flex items-center gap-1.5 p-1.5 rounded text-xs hover:bg-zinc-200 dark:hover:bg-zinc-800"
+              className="flex items-center gap-1.5 p-1.5 rounded text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800"
             >
               <Copy className="w-4 h-4" />
               <span className="hidden sm:inline">Duplicate</span>
             </button>
-            <button
+            <button disabled={busy}
               onClick={() => {
                 if (confirm(`Are you sure you want to delete ${issue.key}?`)) {
                   onDeleteIssue(issue.id);
-                  onClose();
                 }
               }}
-              className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/50 text-[#5E6C84] dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 transition"
-              title="Delete Issue"
+              className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/50 text-[var(--muted)] hover:text-red-600 dark:hover:text-red-400 transition"
+              aria-label="Delete issue" title="Delete Issue"
             >
               <Trash2 className="w-4 h-4" />
             </button>
 
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded hover:bg-[#EBECF0] dark:hover:bg-[#27272A] text-[#5E6C84] dark:text-zinc-400 hover:text-[#172B4D] dark:hover:text-white transition"
+            <button disabled={busy}
+              aria-label="Close issue" onClick={onClose}
+              className="p-1.5 rounded hover:bg-[#EBECF0] dark:hover:bg-zinc-800 text-[var(--muted)] hover:text-[#172B4D] dark:hover:text-white transition"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
+        {error && <p className="notice" role="alert">{error}</p>}
         {/* Drawer Body - Left Main Content & Right Sidebar Metadata */}
-        <div className="flex-1 flex flex-col md:flex-row overflow-y-auto">
+        <div className="flex-1 flex flex-col md:flex-row overflow-y-auto [overflow-wrap:anywhere]">
+          <h1 className="order-first p-4 bg-[var(--wash)] text-2xl font-bold md:hidden">{issue.summary}</h1>
           {/* Main Left Content */}
-          <div className="flex-1 p-6 space-y-6 border-r border-[#DFE1E6] dark:border-[#222226]">
+          <div className="md:flex-1 min-w-0 p-4 sm:p-6 space-y-6 border-r border-[var(--line)]">
             {/* Summary / Title */}
             <div>
-              <h1 className="text-xl font-bold text-[#172B4D] dark:text-white leading-snug">{issue.summary}</h1>
+              <h1 className="hidden md:block text-2xl font-bold text-[var(--ink)] leading-snug">{issue.summary}</h1>
             </div>
 
             {/* Description Section */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider">Description</h3>
+                <h3 className="text-sm font-bold text-[var(--muted)] tracking-tight">Description</h3>
                 {!isEditingDescription && (
-                  <button
+                  <button disabled={busy}
                     onClick={() => setIsEditingDescription(true)}
-                    className="text-xs text-[#0052CC] hover:underline flex items-center gap-1 font-medium"
+                    className="text-sm text-[var(--accent)] hover:underline flex items-center gap-1 font-medium"
                   >
                     <Edit2 className="w-3 h-3" />
                     <span>Edit</span>
@@ -166,58 +138,59 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
 
               {isEditingDescription ? (
                 <div className="space-y-2">
-                  <textarea
+                  <input disabled={busy} aria-label="Summary" className="field" maxLength={240} value={summary} onChange={e => setSummary(e.target.value)}/>
+                  <textarea disabled={busy} aria-label="Description" maxLength={20000}
                     rows={6}
                     value={descriptionText}
                     onChange={(e) => setDescriptionText(e.target.value)}
-                    className="w-full text-xs font-mono p-3 bg-white border border-[#DFE1E6] rounded focus:outline-none focus:border-[#0052CC]"
+                    className="field"
                   />
                   <div className="flex items-center gap-2">
-                    <button
+                    <button disabled={busy}
                       onClick={handleSaveDescription}
-                      className="px-3 py-1.5 bg-[#0052CC] hover:bg-[#0065FF] text-white text-xs font-medium rounded"
+                      className="primary"
                     >
                       Save
                     </button>
-                    <button
-                      onClick={() => setIsEditingDescription(false)}
-                      className="px-3 py-1.5 bg-[#EBECF0] text-[#172B4D] text-xs font-medium rounded hover:bg-[#DFE1E6]"
+                    <button disabled={busy}
+                      onClick={() => { setSummary(issue.summary); setDescriptionText(issue.description); setIsEditingDescription(false); }}
+                      className="px-3 py-1.5 bg-[#EBECF0] dark:bg-zinc-800 text-[var(--ink)] text-sm font-medium rounded hover:bg-[#DFE1E6]"
                     >
                       Cancel
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="p-4 bg-[#F4F5F7] rounded border border-[#DFE1E6] text-xs text-[#172B4D] leading-relaxed whitespace-pre-wrap font-sans">
-                  {issue.description || <span className="text-[#5E6C84] italic">No description provided.</span>}
+                <div className="p-4 bg-[var(--wash)] rounded border border-[var(--line)] text-sm text-[var(--ink)] leading-relaxed whitespace-pre-wrap font-sans">
+                  {issue.description || <span className="text-[var(--muted)] italic">No description provided.</span>}
                 </div>
               )}
             </div>
 
             {/* Attachments Section */}
             <div>
-              <h3 className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider mb-2">Attachments</h3>
+              <h3 className="text-sm font-bold text-[var(--muted)] tracking-tight mb-2">Links</h3>
               {attachments.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 mb-3">
+                <div className="grid sm:grid-cols-2 gap-2 mb-3">
                   {attachments.map((att) => (
                     <div
                       key={att.id}
-                      className="p-2.5 bg-[#F4F5F7] rounded border border-[#DFE1E6] flex items-center justify-between gap-2"
+                      className="p-2.5 bg-[var(--wash)] rounded border border-[var(--line)] flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="w-4 h-4 text-[#0052CC] shrink-0" />
+                        <Link2 className="w-4 h-4 text-[var(--accent)] shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold truncate text-[#172B4D]">{att.fileName}</div>
-                          <div className="text-[10px] text-[#5E6C84]">{(att.fileSize / 1024).toFixed(1)} KB</div>
+                          <div className="text-sm font-semibold truncate text-[var(--ink)]">{att.fileName}</div>
+                          <div className="truncate text-sm text-[var(--muted)]">{att.url}</div>
                         </div>
                       </div>
-                      <a
+                      <a aria-label={"Open " + att.fileName}
                         href={att.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-1 hover:bg-[#EBECF0] rounded text-[#5E6C84]"
+                        className="p-1 hover:bg-[#EBECF0] dark:hover:bg-zinc-800 rounded text-[var(--muted)]"
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     </div>
                   ))}
@@ -226,44 +199,44 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
 
               {/* Upload Form */}
               <form onSubmit={handleFileUpload} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="Attach file name (e.g. stack-trace.log)..."
+                <input disabled={busy}
+                  type="url" required aria-label="HTTPS link" maxLength={2048}
+                  placeholder="https://…"
                   value={uploadFileName}
                   onChange={(e) => setUploadFileName(e.target.value)}
-                  className="flex-1 text-xs px-3 py-1.5 bg-white border border-[#DFE1E6] rounded focus:outline-none focus:border-[#0052CC]"
+                  className="field min-w-0 flex-1"
                 />
-                <button
+                <button disabled={busy}
                   type="submit"
-                  className="px-3 py-1.5 bg-[#0052CC] hover:bg-[#0065FF] text-white text-xs font-medium rounded flex items-center gap-1 shrink-0"
+                  className="primary"
                 >
-                  <UploadCloud className="w-3.5 h-3.5" />
-                  <span>Attach</span>
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Add link</span>
                 </button>
               </form>
             </div>
 
             {/* Activity Stream Tabs (Comments vs History) */}
-            <div className="border-t border-[#DFE1E6] pt-6">
-              <div className="flex items-center gap-4 mb-4 border-b border-[#DFE1E6] pb-2">
-                <button
+            <div className="border-t border-[var(--line)] pt-6">
+              <div className="flex items-center gap-4 mb-4 border-b border-[var(--line)] pb-2">
+                <button disabled={busy}
                   onClick={() => setActiveTab('comments')}
-                  className={`flex items-center gap-1.5 text-xs font-bold pb-2 border-b-2 transition ${
+                  className={`flex items-center gap-1.5 text-sm font-bold pb-2 border-b-2 transition ${
                     activeTab === 'comments'
-                      ? 'border-[#0052CC] text-[#0052CC]'
-                      : 'border-transparent text-[#5E6C84] hover:text-[#172B4D]'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>Comments ({comments.length})</span>
                 </button>
 
-                <button
+                <button disabled={busy}
                   onClick={() => setActiveTab('history')}
-                  className={`flex items-center gap-1.5 text-xs font-bold pb-2 border-b-2 transition ${
+                  className={`flex items-center gap-1.5 text-sm font-bold pb-2 border-b-2 transition ${
                     activeTab === 'history'
-                      ? 'border-[#0052CC] text-[#0052CC]'
-                      : 'border-transparent text-[#5E6C84] hover:text-[#172B4D]'
+                      ? 'border-[var(--accent)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <History className="w-3.5 h-3.5" />
@@ -275,18 +248,18 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
               {activeTab === 'comments' && (
                 <div className="space-y-4">
                   <form onSubmit={handlePostComment} className="flex gap-3">
-                    <img src={currentUser.avatar} alt="" className="w-7 h-7 rounded-full object-cover mt-1 border border-[#DFE1E6]" />
-                    <div className="flex-1 space-y-2">
-                      <textarea
+                    <Avatar user={currentUser}/>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <textarea disabled={busy}
                         rows={2}
-                        placeholder="Add a comment... (use @name to mention team)"
+                        aria-label="Comment" maxLength={8000} placeholder="Add a comment…"
                         value={commentText}
                         onChange={(e) => setCommentText(e.target.value)}
-                        className="w-full text-xs p-2.5 border border-[#DFE1E6] rounded focus:outline-none focus:border-[#0052CC]"
+                        className="field"
                       />
-                      <button
+                      <button disabled={busy}
                         type="submit"
-                        className="px-3 py-1.5 bg-[#0052CC] text-white text-xs font-medium rounded hover:bg-[#0065FF] flex items-center gap-1"
+                        className="primary"
                       >
                         <Send className="w-3 h-3" />
                         <span>Save Comment</span>
@@ -298,20 +271,16 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
                     {comments.map((c) => {
                       const commentAuthor = users.find(u => u.id === c.userId);
                       return (
-                        <div key={c.id} className="p-3 bg-[#F4F5F7] rounded border border-[#DFE1E6] flex gap-3 text-xs">
-                          <img
-                            src={commentAuthor?.avatar || currentUser.avatar}
-                            alt=""
-                            className="w-7 h-7 rounded-full object-cover shrink-0 border border-[#DFE1E6]"
-                          />
+                        <div key={c.id} className="p-3 bg-[var(--wash)] rounded border border-[var(--line)] flex gap-3 text-sm">
+                          <Avatar user={commentAuthor}/>
                           <div className="flex-1">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="font-bold text-[#172B4D]">{commentAuthor?.name || 'User'}</span>
-                              <span className="text-[10px] text-[#5E6C84] font-mono">
-                                {new Date(c.createdAt).toLocaleTimeString()}
+                            <div className="flex flex-wrap items-center justify-between mb-1">
+                              <span className="font-bold text-[var(--ink)]">{commentAuthor?.name || 'Former member'}</span>
+                              <span className="text-xs text-[var(--muted)] font-mono">
+                                {new Date(c.createdAt).toLocaleString()}
                               </span>
                             </div>
-                            <p className="text-[#172B4D] whitespace-pre-wrap">{c.content}</p>
+                            <p className="text-[var(--ink)] whitespace-pre-wrap">{c.content}</p>
                           </div>
                         </div>
                       );
@@ -322,23 +291,23 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
 
               {/* History Audit Log Tab */}
               {activeTab === 'history' && (
-                <div className="space-y-3 text-xs">
+                <div className="space-y-3 text-sm">
                   {activity.length === 0 ? (
-                    <div className="text-[#5E6C84] italic">No activity logged yet.</div>
+                    <div className="text-[var(--muted)] italic">No activity logged yet.</div>
                   ) : (
                     activity.map((log) => {
                       const user = users.find(u => u.id === log.userId);
                       return (
-                        <div key={log.id} className="flex items-center gap-3 p-2 bg-[#F4F5F7] rounded border border-[#DFE1E6]">
-                          <img src={user?.avatar} alt="" className="w-5 h-5 rounded-full object-cover border border-[#DFE1E6]" />
+                        <div key={log.id} className="flex items-center gap-3 p-2 bg-[var(--wash)] rounded border border-[var(--line)]">
+                          <Avatar user={user}/>
                           <div className="flex-1 min-w-0">
-                            <span className="font-bold text-[#172B4D]">{user?.name}</span> changed{' '}
-                            <span className="font-mono text-[#0052CC] font-semibold">{log.field}</span> from{' '}
-                            <span className="line-through text-[#5E6C84]">{log.oldValue}</span> to{' '}
-                            <span className="font-bold text-[#172B4D]">{log.newValue}</span>
+                            <span className="font-bold text-[var(--ink)]">{user?.name}</span> changed{' '}
+                            <span className="tabular-nums text-[var(--accent)] font-semibold">{log.field}</span> from{' '}
+                            <span className="line-through text-[var(--muted)]">{log.oldValue}</span> to{' '}
+                            <span className="font-bold text-[var(--ink)]">{log.newValue}</span>
                           </div>
-                          <span className="text-[10px] text-[#5E6C84] font-mono">
-                            {new Date(log.timestamp).toLocaleTimeString()}
+                          <span className="text-xs text-[var(--muted)] font-mono">
+                            {new Date(log.timestamp).toLocaleString()}
                           </span>
                         </div>
                       );
@@ -350,39 +319,39 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
           </div>
 
           {/* Right Sidebar - Status, Assignee, Priority, Estimation */}
-          <div className="w-full md:w-80 p-6 bg-[#F4F5F7] space-y-6">
+          <div className="order-first md:order-last grid w-full grid-cols-2 gap-3 md:block md:w-72 shrink-0 p-4 pt-0 md:pt-4 bg-[var(--wash)] md:space-y-4 md:overflow-y-auto md:sticky md:top-0">
             {/* Status Selector */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
-                Workflow Status
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
+                Status
               </label>
-              <select
+              <select disabled={busy} aria-label="status"
                 value={issue.status}
                 onChange={(e) => onUpdateIssue(issue.id, { status: e.target.value as IssueStatus })}
-                className="w-full text-xs font-bold bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
+                className="field"
               >
-                <option value="BACKLOG">BACKLOG</option>
-                <option value="SELECTED">TO DO</option>
-                <option value="IN_PROGRESS">IN PROGRESS</option>
-                <option value="IN_REVIEW">IN REVIEW</option>
-                <option value="DONE">DONE</option>
+                <option value="BACKLOG">Backlog</option>
+                <option value="SELECTED">To do</option>
+                <option value="IN_PROGRESS">In progress</option>
+                <option value="IN_REVIEW">In review</option>
+                <option value="DONE">Done</option>
               </select>
             </div>
 
             {/* Assignee */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
                 Assignee
               </label>
-              <select
+              <select disabled={busy} aria-label="Assignee"
                 value={issue.assigneeId || ''}
-                onChange={(e) => onUpdateIssue(issue.id, { assigneeId: e.target.value || undefined })}
-                className="w-full text-xs bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
+                onChange={(e) => onUpdateIssue(issue.id, { assigneeId: e.target.value || null })}
+                className="field"
               >
                 <option value="">Unassigned</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
+                    {u.name}
                   </option>
                 ))}
               </select>
@@ -390,48 +359,44 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
 
             {/* Priority */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
                 Priority
               </label>
-              <select
+              <select disabled={busy} aria-label="priority"
                 value={issue.priority}
                 onChange={(e) => onUpdateIssue(issue.id, { priority: e.target.value as IssuePriority })}
-                className="w-full text-xs bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
+                className="field"
               >
-                <option value="HIGHEST">HIGHEST</option>
-                <option value="HIGH">HIGH</option>
-                <option value="MEDIUM">MEDIUM</option>
-                <option value="LOW">LOW</option>
-                <option value="LOWEST">LOWEST</option>
+                <option value="HIGHEST">Highest</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+                <option value="LOWEST">Lowest</option>
               </select>
             </div>
 
             {/* Story Points */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
-                Story Points Estimate
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
+                Story points
               </label>
-              <input
-                type="number"
-                min="0"
-                max="40"
-                value={issue.storyPoints}
-                onChange={(e) => onUpdateIssue(issue.id, { storyPoints: Number(e.target.value) })}
-                className="w-full text-xs font-mono font-bold bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
-              />
+              <select disabled={busy} aria-label="Story points" className="field" value={issue.storyPoints}
+                onChange={e => onUpdateIssue(issue.id, { storyPoints: Number(e.target.value) })}>
+                {Array.from({ length: 41 }, (_, i) => <option key={i}>{i}</option>)}
+              </select>
             </div>
 
-            {/* Epic Link */}
+            {/* Epic link */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
                 Epic Link
               </label>
-              <select
+              <select disabled={busy} aria-label="Epic"
                 value={issue.epicId || ''}
-                onChange={(e) => onUpdateIssue(issue.id, { epicId: e.target.value || undefined })}
-                className="w-full text-xs bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
+                onChange={(e) => onUpdateIssue(issue.id, { epicId: e.target.value || null })}
+                className="field"
               >
-                <option value="">No Epic</option>
+                <option value="">No epic</option>
                 {epics.map((ep) => (
                   <option key={ep.id} value={ep.id}>
                     {ep.summary}
@@ -442,16 +407,16 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
 
             {/* Sprint Link */}
             <div>
-              <label className="text-xs font-bold text-[#5E6C84] uppercase tracking-wider block mb-1.5">
+              <label className="text-sm font-bold text-[var(--muted)] tracking-tight block mb-1.5">
                 Sprint
               </label>
-              <select
+              <select disabled={busy} aria-label="Sprint"
                 value={issue.sprintId || ''}
-                onChange={(e) => onUpdateIssue(issue.id, { sprintId: e.target.value || undefined })}
-                className="w-full text-xs bg-white border border-[#DFE1E6] rounded p-2 text-[#172B4D] focus:outline-none focus:border-[#0052CC]"
+                onChange={(e) => onUpdateIssue(issue.id, { sprintId: e.target.value || null, status: issue.status === 'BACKLOG' ? 'SELECTED' : issue.status })}
+                className="field"
               >
-                <option value="">Backlog (No Sprint)</option>
-                {sprints.map((sp) => (
+                <option value="">No sprint</option>
+                {sprints.filter(s => s.status !== 'CLOSED' || s.id === issue.sprintId).map((sp) => (
                   <option key={sp.id} value={sp.id}>
                     {sp.name}
                   </option>
@@ -460,19 +425,19 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
             </div>
 
             {/* Reporter */}
-            <div className="pt-4 border-t border-[#DFE1E6] text-xs space-y-2 text-[#5E6C84]">
+            <div className="col-span-2 pt-4 border-t border-[var(--line)] text-sm space-y-2 text-[var(--muted)]">
               <div>
-                <span className="font-bold text-[#5E6C84]">Reporter:</span>{' '}
-                <span className="font-semibold text-[#172B4D]">{currentReporter?.name || 'Admin'}</span>
+                <span className="font-bold text-[var(--muted)]">Reporter:</span>{' '}
+                <span className="font-semibold text-[var(--ink)]">{currentReporter?.name || 'Former member'}</span>
               </div>
               <div>
-                <span className="font-bold text-[#5E6C84]">Created:</span>{' '}
+                <span className="font-bold text-[var(--muted)]">Created:</span>{' '}
                 <span className="font-mono">{new Date(issue.createdAt).toLocaleDateString()}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

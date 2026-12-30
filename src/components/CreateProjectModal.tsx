@@ -1,6 +1,6 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
-import { Project } from '../types';
-import { FolderPlus, X, Sparkles } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -11,8 +11,8 @@ interface CreateProjectModalProps {
     description: string;
     category: string;
     icon: string;
-  }) => void;
-  isDarkMode: boolean;
+  }) => Promise<boolean>;
+  errorMessage?: string;
 }
 
 const EMOJI_ICONS = ['⚡', '🛒', '📱', '☁️', '🚀', '🎨', '🛡️', '📊', '🔧', '🎯'];
@@ -21,7 +21,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   isOpen,
   onClose,
   onCreateProject,
-  isDarkMode
+  errorMessage
 }) => {
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
@@ -30,28 +30,33 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [icon, setIcon] = useState('⚡');
   const [error, setError] = useState('');
 
+  const [saving, setSaving] = useState(false);
+  const [customKey, setCustomKey] = useState(false);
   if (!isOpen) return null;
 
   const handleNameChange = (val: string) => {
     setName(val);
-    if (!key || key === val.substring(0, 3).toUpperCase()) {
+    if (!customKey) {
       const generated = val.replace(/[^a-zA-Z]/g, '').substring(0, 4).toUpperCase();
       setKey(generated);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setError('Project name is required');
       return;
     }
-    if (!key.trim()) {
-      setError('Project key is required');
+    if (!/^[A-Z0-9]{1,8}$/.test(key)) {
+      setError('Use 1–8 letters or numbers for the project key.');
       return;
     }
 
-    onCreateProject({
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    const saved = await onCreateProject({
       name: name.trim(),
       key: key.trim().toUpperCase(),
       description: description.trim(),
@@ -59,95 +64,60 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       icon
     });
 
-    // Reset and close
-    setName('');
-    setKey('');
-    setDescription('');
-    setError('');
-    onClose();
+    setSaving(false);
+    if (saved) onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className={`w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl p-6 shadow-2xl border transition-all ${
-        isDarkMode ? 'bg-[#141416] text-white border-[#2A2A30]' : 'bg-white text-zinc-900 border-zinc-200'
-      }`}>
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-[#222226]">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-zinc-100 dark:bg-[#1A1A1E]">
-              <FolderPlus className="w-5 h-5 text-zinc-900 dark:text-[#CCFF00]" />
-            </div>
-            <div>
-              <h2 className="font-bold text-base">Create New Project</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Set up your private project workspace</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-[#222228] text-zinc-400 transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <Dialog title="Create project" onClose={onClose} busy={saving}>
+      <div className="panel w-full max-w-lg max-h-[94dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-2xl font-bold tracking-tight">Create project</h2>
+          <button aria-label="Close" disabled={saving} onClick={onClose} className="icon-btn"><X size={20}/></button>
         </div>
-
-        {error && (
-          <div className="mt-3 p-2.5 rounded-lg text-xs bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300 border border-red-200 dark:border-red-900">
-            {error}
-          </div>
-        )}
+        <p className="text-sm text-[var(--muted)]">Only you can access this project until you invite a teammate.</p>
+        {(error || errorMessage) && <p role="alert" className="notice mt-3">{error || errorMessage}</p>}
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
           <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-              Project Name <span className="text-red-500">*</span>
+            <label className="block text-sm font-semibold mb-1">
+              Project name <span className="text-red-500">*</span>
             </label>
-            <input
+            <input aria-label="Project name"
               type="text"
               required
-              placeholder="e.g. Mobile App Redesign"
+              data-focus maxLength={100} placeholder="e.g. Mobile App Redesign"
               value={name}
               onChange={e => handleNameChange(e.target.value)}
-              className={`w-full px-3 py-2 text-xs rounded-lg border focus:outline-none transition ${
-                isDarkMode 
-                  ? 'bg-[#18181C] text-white border-[#2A2A30] focus:border-[#CCFF00]' 
-                  : 'bg-white text-zinc-900 border-zinc-200 focus:border-zinc-400'
-              }`}
+              className="field"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Project Key <span className="text-red-500">*</span>
+              <label className="block text-sm font-semibold mb-1">
+                Project key <span className="text-red-500">*</span>
               </label>
-              <input
+              <input aria-label="Project key"
                 type="text"
                 required
                 maxLength={8}
                 placeholder="MOB"
                 value={key}
-                onChange={e => setKey(e.target.value.toUpperCase())}
-                className={`w-full px-3 py-2 text-xs font-mono font-bold uppercase rounded-lg border focus:outline-none transition ${
-                  isDarkMode 
-                    ? 'bg-[#18181C] text-[#CCFF00] border-[#2A2A30]' 
-                    : 'bg-white text-zinc-900 border-zinc-200'
-                }`}
+                onChange={e => { setKey(e.target.value.toUpperCase()); setCustomKey(!!e.target.value); }}
+                className="field"
               />
-              <span className="text-[10px] text-zinc-400 mt-0.5 block">Prefix for issue IDs</span>
+              <span className="text-xs text-[var(--muted)] mt-0.5 block">Prefix for issue IDs</span>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+              <label className="block text-sm font-semibold mb-1">
                 Category
               </label>
-              <select
+              <select aria-label="Category"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
-                className={`w-full px-2.5 py-2 text-xs rounded-lg border focus:outline-none transition ${
-                  isDarkMode 
-                    ? 'bg-[#18181C] text-white border-[#2A2A30]' 
-                    : 'bg-white text-zinc-900 border-zinc-200'
-                }`}
+                className="field"
               >
                 <option value="Software Engineering">Software</option>
                 <option value="Mobile Apps">Mobile Apps</option>
@@ -158,20 +128,16 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-              Project Icon
+            <label className="block text-sm font-semibold mb-1">
+              Project icon
             </label>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="flex flex-wrap gap-1.5">
               {EMOJI_ICONS.map(ic => (
                 <button
                   type="button"
-                  key={ic}
+                  key={ic} aria-pressed={icon === ic}
                   onClick={() => setIcon(ic)}
-                  className={`w-8 h-8 rounded-lg text-sm flex items-center justify-center transition border ${
-                    icon === ic
-                      ? (isDarkMode ? 'bg-[#222228] border-[#CCFF00] scale-110' : 'bg-zinc-200 border-zinc-900 scale-110')
-                      : (isDarkMode ? 'bg-[#18181C] border-[#2A2A30]' : 'bg-zinc-100 border-zinc-200')
-                  }`}
+                  className="icon-btn border border-[var(--line)] aria-pressed:bg-[var(--highlight)] aria-pressed:border-[var(--accent)]"
                 >
                   {ic}
                 </button>
@@ -180,39 +146,35 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+            <label className="block text-sm font-semibold mb-1">
               Description
             </label>
-            <textarea
-              rows={3}
+            <textarea aria-label="Description"
+              rows={3} maxLength={4000}
               placeholder="Brief description of the project goals..."
               value={description}
               onChange={e => setDescription(e.target.value)}
-              className={`w-full px-3 py-2 text-xs rounded-lg border focus:outline-none transition ${
-                isDarkMode 
-                  ? 'bg-[#18181C] text-white border-[#2A2A30]' 
-                  : 'bg-white text-zinc-900 border-zinc-200'
-              }`}
+              className="field"
             />
           </div>
 
-          <div className="pt-3 flex items-center justify-end gap-2 border-t border-zinc-200 dark:border-[#222226]">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-[var(--line)]">
             <button
-              type="button"
+              type="button" disabled={saving}
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold rounded-xl hover:bg-zinc-100 dark:hover:bg-[#222228] transition"
+              className="secondary"
             >
               Cancel
             </button>
             <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-[#CCFF00] dark:text-black dark:hover:bg-[#B8E600] rounded-xl shadow-xs transition"
+              type="submit" disabled={saving}
+              className="primary"
             >
-              Create Project
+              Create project
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };

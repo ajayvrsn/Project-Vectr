@@ -1,12 +1,10 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import { api } from './api';
 import { searchIssues } from './issueSearch';
+import { projectStats } from './stats';
 import { Header } from './components/Header';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, type View } from './components/Sidebar';
 import { BoardView } from './components/BoardView';
 import { BacklogView } from './components/BacklogView';
 import { EpicsView } from './components/EpicsView';
@@ -17,610 +15,282 @@ import { IssueDetailModal } from './components/IssueDetailModal';
 import { CreateIssueModal } from './components/CreateIssueModal';
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { AuthPage } from './components/AuthPage';
-import { Plus, FolderPlus, Sparkles, Layers, Zap } from 'lucide-react';
-import {
-  Project,
-  User,
-  Issue,
-  Epic,
-  Sprint,
-  Comment,
-  ActivityLog,
-  Attachment,
-  IssueStatus,
-  IssueType,
-  IssuePriority
-} from './types';
+import { MembersView } from './components/MembersView';
+import { Dialog } from './components/Dialog';
+import type { Project, User, Issue, Epic, Sprint, Comment, ActivityLog, Attachment } from './types';
+
+type Workspace = { users: User[]; issues: Issue[]; epics: Epic[]; sprints: Sprint[] };
+type Detail = { issue: Issue; activity: ActivityLog[]; comments: Comment[]; attachments: Attachment[] };
+const desktop = window.matchMedia('(min-width: 1024px)');
+const invitation = () => new URLSearchParams(location.hash.slice(1)).get('invite');
 
 export default function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return !!localStorage.getItem('vectr_auth_token') || !!localStorage.getItem('vectr_user');
-  });
-
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [currentProject, setCurrentProject] = useState<Project | null>(null);
-  const [users, setUsers] = useState<User[]>([]);
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('vectr_user');
-    return saved ? JSON.parse(saved) : null;
-  });
-
-  const [allIssues, setIssues] = useState<Issue[]>([]);
-  const [allEpics, setEpics] = useState<Epic[]>([]);
-  const [allSprints, setSprints] = useState<Sprint[]>([]);
-  const issues = allIssues.filter(issue => issue.projectId === currentProject?.id);
-  const epics = allEpics.filter(epic => epic.projectId === currentProject?.id);
-  const sprints = allSprints.filter(sprint => sprint.projectId === currentProject?.id);
-
-  const [activeView, setActiveView] = useState<'board' | 'backlog' | 'epics' | 'analytics' | 'api-docs' | 'architecture'>('board');
-  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
-  const [selectedIssueComments, setSelectedIssueComments] = useState<Comment[]>([]);
-  const [selectedIssueActivity, setSelectedIssueActivity] = useState<ActivityLog[]>([]);
-  const [selectedIssueAttachments, setSelectedIssueAttachments] = useState<Attachment[]>([]);
-
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [duplicateSource, setDuplicateSource] = useState<Issue>();
-  const [isCreateProjectModalOpen, setIsCreateProjectModalOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  // Sidebar toggle state
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const toggleSidebar = () => setIsSidebarOpen(prev => !prev);
-
-  // Dark theme mode state
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem('vectr_theme');
-    return saved === 'dark';
-  });
-
-  // Toggle Dark Theme Effect
-  useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('vectr_theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('vectr_theme', 'light');
-    }
-  }, [isDarkMode]);
-
-  const toggleDarkMode = () => setIsDarkMode(prev => !prev);
-
-  // Load Data for Authenticated User
-  const loadData = async (token?: string, userObj?: User) => {
-    const activeToken = token || localStorage.getItem('vectr_auth_token') || 'guest-token';
-    const activeUser = userObj || currentUser;
-    setLoading(true);
-
-    try {
-      const headers = { 'Authorization': `Bearer ${activeToken}` };
-
-      const [projRes, usersRes, epicsRes, sprintsRes, issuesRes] = await Promise.all([
-        fetch('/api/v1/projects', { headers }).then(r => r.json()),
-        fetch('/api/v1/users', { headers }).then(r => r.json()),
-        fetch('/api/v1/epics', { headers }).then(r => r.json()),
-        fetch('/api/v1/sprints', { headers }).then(r => r.json()),
-        fetch('/api/v1/issues', { headers }).then(r => r.json())
-      ]);
-
-      const userProjects: Project[] = projRes.projects || [];
-      setProjects(userProjects);
-
-      if (userProjects.length > 0) {
-        setCurrentProject(userProjects[0]);
-      } else {
-        setCurrentProject(null);
-      }
-
-      setUsers(usersRes.users || []);
-      if (!currentUser && usersRes.users && usersRes.users.length > 0) {
-        setCurrentUser(usersRes.users[0]);
-      }
-
-      setEpics(epicsRes.epics || []);
-      setSprints(sprintsRes.sprints || []);
-      setIssues(issuesRes.issues || []);
-    } catch (err) {
-      console.error('Failed to load Vectr. workspace data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [dark, setDark] = useState(() => localStorage.getItem('vectr_theme') === 'dark');
+  const [user, setUser] = useState<User>();
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
+  const [invite, setInvite] = useState(invitation);
+  const toggleTheme = () => setDark(!dark);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      loadData();
-    }
-  }, [isAuthenticated]);
-
-  const handleLoginSuccess = (user: User) => {
-    localStorage.setItem('vectr_user', JSON.stringify(user));
-    const token = localStorage.getItem('vectr_auth_token') || `token-${user.id}`;
-    setCurrentUser(user);
-    setIsAuthenticated(true);
-    loadData(token, user);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('vectr_auth_token');
+    const root = document.documentElement;
+    root.classList.add('switching-theme');
+    root.classList.toggle('dark', dark);
+    // Apply foreground and background together, including controls with hover transitions.
+    root.getBoundingClientRect();
+    root.classList.remove('switching-theme');
+    localStorage.setItem('vectr_theme', dark ? 'dark' : 'light');
+  }, [dark]);
+  useEffect(() => {
     localStorage.removeItem('vectr_user');
-    setIsAuthenticated(false);
-    setCurrentUser(null);
-    setCurrentProject(null);
-    setProjects([]);
-    setIssues([]);
-    setEpics([]);
-    setSprints([]);
-  };
+    localStorage.removeItem('vectr_auth_token');
+    let cancelled = false;
+    api<{ user: User }>('/auth/me').then(data => { if (!cancelled) setUser(data.user); })
+      .catch(err => { if (!cancelled && err.status !== 401) setError(err.message); })
+      .finally(() => { if (!cancelled) setChecking(false); });
+    const changed = () => setInvite(invitation());
+    window.addEventListener('hashchange', changed);
+    return () => { cancelled = true; window.removeEventListener('hashchange', changed); };
+  }, []);
+  if (checking) return <div className="p-8">Loading Vectr…</div>;
+  if (!user) return <AuthPage isDarkMode={dark} onToggleDarkMode={toggleTheme} invited={!!invite}
+    onLoginSuccess={u => { setError(''); setUser(u); }} message={error}/>;
+  return <WorkspacePage key={user.id} user={user} dark={dark} toggleTheme={toggleTheme} invite={invite}
+    dismissInvite={() => { history.replaceState(null, '', '/'); setInvite(null); }}
+    signedOut={message => { setError(message || ''); setUser(undefined); }}/>;
+}
 
-  // Create New Project
-  const handleCreateProject = async (projectData: {
-    name: string;
-    key: string;
-    description: string;
-    category: string;
-    icon: string;
-  }) => {
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch('/api/v1/projects', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(projectData)
-      }).then(r => r.json());
+function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedOut }: {
+  user: User; dark: boolean; toggleTheme: () => void; invite: string | null;
+  dismissInvite: () => void; signedOut: (message?: string) => void;
+}) {
+  const [projects, setProjects] = useState<Project[]>();
+  const [project, setProject] = useState<Project>();
+  const [data, setData] = useState<Workspace>();
+  const [view, setView] = useState<View>('board');
+  const [sidebar, setSidebar] = useState(desktop.matches);
+  const [query, search] = useState('');
+  const [error, setError] = useState('');
+  const [modal, setModal] = useState<'issue' | 'project' | 'sprint' | 'epic'>();
+  const [source, setSource] = useState<Issue>();
+  const [boardSprint, setBoardSprint] = useState('');
+  const [detail, setDetail] = useState<Detail>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const generation = useRef(0);
+  const [created, setCreated] = useState('');
+  const projectKey = 'vectr_project_' + user.id;
 
-      if (res.project) {
-        setProjects(prev => [...prev, res.project]);
-        setCurrentProject(res.project);
-      }
-    } catch (err) {
-      console.error('Failed to create project:', err);
-    }
-  };
-
-  // Fetch single issue details when selected
-  const handleSelectIssue = async (issue: Issue) => {
-    setSelectedIssue(issue);
-    try {
-      const res = await fetch(`/api/v1/issues/${issue.id}`).then(r => r.json());
-      if (res.comments) setSelectedIssueComments(res.comments);
-      if (res.activity) setSelectedIssueActivity(res.activity);
-      if (res.attachments) setSelectedIssueAttachments(res.attachments);
-    } catch (err) {
-      console.error('Failed to fetch issue details:', err);
-    }
-  };
-
-  // Create Issue
-  const handleCreateIssue = async (issueData: {
-    summary: string;
-    description: string;
-    type: IssueType;
-    priority: IssuePriority;
-    storyPoints: number;
-    assigneeId?: string;
-    epicId?: string;
-    sprintId?: string;
-    projectId: string;
-    labels?: string[];
-    components?: string[];
-  }) => {
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch('/api/v1/issues', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(issueData)
-      }).then(r => r.json());
-
-      if (res.issue) {
-        setIssues(prev => [res.issue, ...prev]);
-        return true;
-      }
-    } catch (err) {
-      console.error('Failed to create issue:', err);
-    }
-    return false;
-  };
-
-  // Update Issue Status
-  const handleUpdateIssueStatus = async (issueId: string, newStatus: IssueStatus) => {
-    setIssues(prev =>
-      prev.map(i => (i.id === issueId ? { ...i, status: newStatus, updatedAt: new Date().toISOString() } : i))
-    );
-    if (selectedIssue && selectedIssue.id === issueId) {
-      setSelectedIssue(prev => prev ? { ...prev, status: newStatus } : null);
-    }
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      await fetch(`/api/v1/issues/${issueId}/status`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ status: newStatus })
-      });
-    } catch (err) {
-      console.error('Failed to update issue status:', err);
-    }
-  };
-
-  // Update Issue Details
-  const handleUpdateIssue = async (issueId: string, updates: Partial<Issue>) => {
-    setIssues(prev => prev.map(i => (i.id === issueId ? { ...i, ...updates } : i)));
-    if (selectedIssue && selectedIssue.id === issueId) {
-      setSelectedIssue(prev => prev ? { ...prev, ...updates } : null);
-    }
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      await fetch(`/api/v1/issues/${issueId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(updates)
-      });
-    } catch (err) {
-      console.error('Failed to update issue:', err);
-    }
-  };
-
-  // Update Issue Sprint
-  const handleUpdateIssueSprint = async (issueId: string, sprintId: string | undefined) => {
-    setIssues(prev => prev.map(i => (i.id === issueId ? { ...i, sprintId } : i)));
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      await fetch(`/api/v1/issues/${issueId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ sprintId: sprintId || null })
-      });
-    } catch (err) {
-      console.error('Failed to update sprint:', err);
-    }
-  };
-
-  // Add Comment
-  const handleAddComment = async (issueId: string, content: string) => {
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch(`/api/v1/issues/${issueId}/comments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ content })
-      }).then(r => r.json());
-
-      if (res.comment) {
-        setSelectedIssueComments(prev => [...prev, res.comment]);
-      }
-    } catch (err) {
-      console.error('Failed to add comment:', err);
-    }
-  };
-
-  // Add Attachment
-  const handleAddAttachment = async (issueId: string, fileName: string, fileUrl: string) => {
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch(`/api/v1/issues/${issueId}/attachments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ fileName, url: fileUrl })
-      }).then(r => r.json());
-
-      if (res.attachment) {
-        setSelectedIssueAttachments(prev => [...prev, res.attachment]);
-      }
-    } catch (err) {
-      console.error('Failed to add attachment:', err);
-    }
-  };
-
-  // Delete Issue
-  const handleDeleteIssue = async (issueId: string) => {
-    setIssues(prev => prev.filter(i => i.id !== issueId));
-    setSelectedIssue(null);
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      await fetch(`/api/v1/issues/${issueId}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-    } catch (err) {
-      console.error('Failed to delete issue:', err);
-    }
-  };
-
-  // Create Sprint
-  const handleCreateSprint = async () => {
-    if (!currentProject) return;
-    const name = prompt('Sprint Name (e.g. Sprint 1):', `Sprint ${sprints.length + 1}`);
-    if (!name) return;
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch('/api/v1/sprints', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          name,
-          goal: 'Sprint objective & deliverables',
-          projectId: currentProject.id
-        })
-      }).then(r => r.json());
-
-      if (res.sprint) {
-        setSprints(prev => [...prev, res.sprint]);
-      }
-    } catch (err) {
-      console.error('Failed to create sprint:', err);
-    }
-  };
-
-  // Create Epic
-  const handleCreateEpic = async () => {
-    if (!currentProject) return;
-    const summary = prompt('Epic Summary:', 'Feature Objective');
-    if (!summary) return;
-
-    try {
-      const token = localStorage.getItem('vectr_auth_token') || `token-${currentUser?.id}`;
-      const res = await fetch('/api/v1/epics', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          summary,
-          description: 'Epic goals and milestones',
-          color: '#36B37E',
-          projectId: currentProject.id
-        })
-      }).then(r => r.json());
-
-      if (res.epic) {
-        setEpics(prev => [...prev, res.epic]);
-      }
-    } catch (err) {
-      console.error('Failed to create epic:', err);
-    }
-  };
-
-  const displayIssues = searchIssues(issues, searchQuery, users, currentUser?.id);
-
-  // Render Authentication Page if not logged in
-  if (!isAuthenticated) {
-    return (
-      <AuthPage
-        onLoginSuccess={handleLoginSuccess}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={toggleDarkMode}
-      />
-    );
+  function close() {
+    setDetail(undefined);
+    setSource(undefined);
+    setModal(undefined);
+    setMessage('');
   }
-
-  // Loading Screen
-  if (loading) {
-    return (
-      <div className={`h-screen w-screen flex flex-col items-center justify-center text-white space-y-4 ${isDarkMode ? 'bg-[#09090B]' : 'bg-[#0747A6]'}`}>
-        <div className={`w-12 h-12 border-4 rounded-full animate-spin ${isDarkMode ? 'border-[#CCFF00] border-t-transparent' : 'border-white border-t-transparent'}`} />
-        <p className={`font-semibold text-sm tracking-wide ${isDarkMode ? 'text-[#CCFF00]' : 'text-white'}`}>Loading Vectr. Workspace...</p>
-      </div>
-    );
+  function navigate(next: View) {
+    setView(next);
+    search('');
+    if (!desktop.matches) setSidebar(false);
   }
-
-  // Authenticated state with Current User
-  return (
-    <div className={`min-h-screen flex flex-col font-sans antialiased transition-colors duration-200 ${
-      isDarkMode ? 'bg-[#09090B] text-zinc-100' : 'bg-white text-slate-900'
-    }`}>
-      {/* Top Header */}
-      <Header
-        currentProject={currentProject}
-        projects={projects}
-        onSelectProject={setCurrentProject}
-        currentUser={currentUser || {
-          id: 'user-guest',
-          name: 'Guest Developer',
-          email: 'guest@vectr.dev',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          role: 'DEVELOPER',
-          department: 'Engineering'
-        }}
-        users={users}
-        onSelectUser={setCurrentUser}
-        activeView={activeView}
-        setActiveView={setActiveView}
-        onOpenCreateIssue={() => setIsCreateModalOpen(true)}
-        onOpenCreateProject={() => setIsCreateProjectModalOpen(true)}
-        onLogout={handleLogout}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        isDarkMode={isDarkMode}
-        onToggleDarkMode={toggleDarkMode}
-        isSidebarOpen={isSidebarOpen}
-        onToggleSidebar={toggleSidebar}
-      />
-
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* Mobile/Tablet Backdrop Overlay when Sidebar is open */}
-        {isSidebarOpen && (
-          <div
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden transition-opacity"
-            onClick={() => setIsSidebarOpen(false)}
-            aria-label="Close Sidebar"
-          />
-        )}
-
-        {/* Responsive Sidebar Drawer */}
-        {isSidebarOpen && (
-          <div className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] h-full shadow-2xl lg:static lg:z-auto lg:w-64 lg:shadow-none shrink-0 transition-all duration-200">
-            <Sidebar
-              currentProject={currentProject}
-              activeView={activeView}
-              setActiveView={setActiveView}
-              isDarkMode={isDarkMode}
-              onCloseSidebar={() => setIsSidebarOpen(false)}
-            />
-          </div>
-        )}
-
-        {/* Main Workspace View */}
-        <main className={`flex-1 flex flex-col min-w-0 overflow-hidden ${isDarkMode ? 'bg-[#09090B]' : 'bg-[#FAFAFA]'}`}>
-          {!currentProject ? (
-            /* Fresh Empty Workspace State when User has no Projects */
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center max-w-xl mx-auto space-y-6">
-              <div className={`p-4 rounded-3xl shadow-xl border ${
-                isDarkMode ? 'bg-[#141416] border-[#2A2A30] text-[#CCFF00]' : 'bg-white border-zinc-200 text-zinc-900'
-              }`}>
-                <FolderPlus className="w-12 h-12 stroke-[1.5]" />
-              </div>
-
-              <div className="space-y-2">
-                <h2 className={`text-2xl font-black tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-                  Welcome to Your Fresh Workspace
-                </h2>
-                <p className={`text-sm leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                  You don't have any projects yet. Create your first project to start tracking issues, organizing sprints, and managing your agile workflow.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setIsCreateProjectModalOpen(true)}
-                className={`px-6 py-3 rounded-xl font-bold text-sm shadow-lg flex items-center gap-2.5 transition transform hover:scale-105 active:scale-95 ${
-                  isDarkMode 
-                    ? 'bg-[#CCFF00] hover:bg-[#B8E600] text-black shadow-[#CCFF00]/10' 
-                    : 'bg-zinc-900 hover:bg-zinc-800 text-white shadow-zinc-900/20'
-                }`}
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Create Your First Project</span>
-              </button>
-            </div>
-          ) : (
-            <>
-              {activeView === 'board' && (
-                <BoardView
-                  issues={displayIssues}
-                  users={users}
-                  epics={epics}
-                  sprints={sprints}
-                  currentUser={currentUser || users[0]}
-                  onSelectIssue={handleSelectIssue}
-                  onUpdateIssueStatus={handleUpdateIssueStatus}
-                  onOpenCreateIssue={() => setIsCreateModalOpen(true)}
-                />
-              )}
-
-              {activeView === 'backlog' && (
-                <BacklogView
-                  issues={displayIssues}
-                  projectIssues={issues}
-                  sprints={sprints}
-                  epics={epics}
-                  users={users}
-                  onSelectIssue={handleSelectIssue}
-                  onUpdateIssueSprint={handleUpdateIssueSprint}
-                  onOpenCreateIssue={() => setIsCreateModalOpen(true)}
-                  onCreateSprint={handleCreateSprint}
-                />
-              )}
-
-              {activeView === 'epics' && (
-                <EpicsView
-                  epics={epics}
-                  issues={displayIssues}
-                  currentProject={currentProject}
-                  onSelectIssue={handleSelectIssue}
-                  onCreateEpic={handleCreateEpic}
-                />
-              )}
-
-              {activeView === 'analytics' && <AnalyticsView />}
-
-              {activeView === 'api-docs' && <SwaggerExplorer />}
-
-              {activeView === 'architecture' && <ArchitectureHub />}
-            </>
-          )}
-        </main>
-      </div>
-
-      {/* Issue Detail Modal */}
-      {selectedIssue && (
-        <IssueDetailModal
-          issue={selectedIssue}
-          comments={selectedIssueComments}
-          activity={selectedIssueActivity}
-          attachments={selectedIssueAttachments}
-          users={users}
-          epics={epics}
-          sprints={sprints}
-          currentUser={currentUser || users[0]}
-          onClose={() => setSelectedIssue(null)}
-          onUpdateIssue={handleUpdateIssue}
-          onAddComment={handleAddComment}
-          onAddAttachment={handleAddAttachment}
-          onDuplicate={() => {
-            setDuplicateSource(selectedIssue);
-            setSelectedIssue(null);
-            setIsCreateModalOpen(true);
-          }}
-          onDeleteIssue={handleDeleteIssue}
-        />
-      )}
-
-      {/* Create Issue Modal */}
-      {isCreateModalOpen && currentProject && (
-        <CreateIssueModal
-          currentProject={currentProject}
-          users={users}
-          epics={epics}
-          sprints={sprints}
-          source={duplicateSource}
-          onClose={() => {
-            setDuplicateSource(undefined);
-            setIsCreateModalOpen(false);
-          }}
-          onCreateIssue={handleCreateIssue}
-        />
-      )}
-
-      {/* Create Project Modal */}
-      <CreateProjectModal
-        isOpen={isCreateProjectModalOpen}
-        onClose={() => setIsCreateProjectModalOpen(false)}
-        onCreateProject={handleCreateProject}
-        isDarkMode={isDarkMode}
-      />
+  function select(next?: Project) {
+    generation.current++;
+    setProject(next);
+    setBoardSprint('');
+    if (next) localStorage.setItem(projectKey, next.id);
+    setData(undefined);
+    setError('');
+    navigate('board');
+    close();
+  }
+  function failure(err: Error & { status?: number }) {
+    if (err.status === 401) signedOut('Your session expired. Please sign in again.');
+    else setError(err.message);
+  }
+  async function loadProjects() {
+    try {
+      const result = await api<{ projects: Project[] }>('/projects');
+      setProjects(result.projects);
+      select(result.projects.find(p => p.id === localStorage.getItem(projectKey)) || result.projects[0]);
+    } catch (err) { failure(err); }
+  }
+  async function refresh() {
+    if (!project) return;
+    const request = ++generation.current;
+    try {
+      const result = await api<Workspace>('/workspace?projectId=' + project.id);
+      if (request === generation.current) { setData(result); setError(''); }
+    } catch (err) {
+      if (request !== generation.current) return;
+      if (err.status === 404) { select(); await loadProjects(); }
+      else failure(err);
+    }
+  }
+  useEffect(() => {
+    loadProjects();
+    const resize = () => setSidebar(desktop.matches);
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    if (!project) return;
+    refresh();
+    const poll = () => { if (!document.hidden) refresh(); };
+    const timer = setInterval(poll, 30000);
+    window.addEventListener('focus', poll);
+    return () => { clearInterval(timer); window.removeEventListener('focus', poll); };
+  }, [project]);
+  async function perform(action: () => Promise<void>) {
+    if (busy) return false;
+    setBusy(true);
+    setMessage('');
+    try { await action(); return true; }
+    catch (err) {
+      if (err.status === 401) failure(err);
+      else setMessage(err.message);
+      return false;
+    } finally { setBusy(false); }
+  }
+  function addProject(next: Project) {
+    setProjects(prev => [...(prev || []).filter(p => p.id !== next.id), next]);
+    select(next);
+  }
+  const openProject = () => { if (!desktop.matches) setSidebar(false); setModal('project'); };
+  const openIssue = () => setModal('issue');
+  async function selectIssue(issue: Issue) {
+    const request = ++generation.current;
+    await perform(async () => {
+      const result = await api<Detail>('/issues/' + issue.id);
+      if (request === generation.current) setDetail(result);
+    });
+  }
+  async function update(id: string, changes: Partial<Issue>) {
+    return perform(async () => {
+      const { issue } = await api<{ issue: Issue }>('/issues/' + id, changes, 'PATCH');
+      generation.current++;
+      setData(prev => prev && ({ ...prev, issues: prev.issues.map(i => i.id === id ? issue : i) }));
+      if (detail?.issue.id === id) {
+        setDetail(prev => prev && ({ ...prev, issue }));
+        const result = await api<Detail>('/issues/' + id);
+        setDetail(prev => prev?.issue.id === id ? result : prev);
+      }
+    });
+  }
+  const { issues = [], sprints = [], users = [], epics = [] } = data || {};
+  const targetSprint = view !== 'board' ? undefined : boardSprint === 'none' ? 'board'
+    : sprints.find(s => s.id === boardSprint && s.status !== 'CLOSED')?.id;
+  useEffect(() => {
+    document.title = project ? project.name + ' | Vectr' : 'Vectr';
+    return () => { document.title = 'Vectr'; };
+  }, [project]);
+  const visible = searchIssues(issues, query, users, user.id);
+  const searchable = view === 'board' || view === 'backlog';
+  const showError = error || (!modal && !detail && !invite && message);
+  return <div className="workspace flex h-dvh flex-col overflow-hidden">
+    <Header {...{ user, dark, toggleTheme, project, sidebar, query, search, searchable, select }}
+      projects={projects || []} createIssue={openIssue} createProject={openProject}
+      toggleSidebar={() => setSidebar(!sidebar)}
+      logout={async () => {
+        try { await api('/auth/logout', {}); signedOut(); } catch (err) { failure(err); }
+      }}/>
+    {showError && <div role="alert" className="notice flex items-center justify-between gap-2">
+      {showError}
+      {error && <button className="underline" onClick={project ? refresh : loadProjects}>Retry</button>}
+      <button aria-label="Dismiss" onClick={() => { setError(''); setMessage(''); }}><X size={18}/></button>
+    </div>}
+    <div className="relative flex min-h-0 flex-1">
+      {project && sidebar && <>
+        <button aria-label="Close sidebar" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setSidebar(false)}/>
+        <div className="side-slot">
+          <Sidebar {...{ project, view, navigate }} close={() => setSidebar(false)} createProject={openProject}/>
+        </div>
+      </>}
+      <main className="min-w-0 flex-1 overflow-y-auto" key={project?.id}>
+        {!projects || (project && !data) ? <p className="p-8">{error ? 'Workspace unavailable.' : 'Loading workspace…'}</p> :
+          !project ? <div className="first-project">
+            <h1>Create your first project</h1>
+            <p>Start a private board to track your work. Invite teammates from Members when you’re ready.</p>
+            <button className="primary" onClick={openProject}><Plus size={16}/>Create project</button>
+          </div> : <>
+            {view === 'board' && <BoardView key={created} project={project} sprint={boardSprint} setSprint={setBoardSprint} projectIssues={issues} issues={visible} searching={!!query.trim()} {...{ users, epics, sprints }} currentUser={user}
+              onSelectIssue={selectIssue} onUpdateIssueStatus={(id, status) => update(id, { status })}
+              onOpenCreateIssue={openIssue} showBacklog={() => setView('backlog')} />}
+            {view === 'backlog' && <BacklogView issues={visible} projectIssues={issues} {...{ sprints, epics, users }}
+              onSelectIssue={selectIssue} onUpdateIssueSprint={(id, sprintId) => update(id, { sprintId: sprintId || null })}
+              onOpenCreateIssue={openIssue} onCreateSprint={() => setModal('sprint')}
+              onSprintStatus={(id, status) => perform(async () => { await api('/sprints/' + id, { status }, 'PATCH'); await refresh(); })}/>}
+            {view === 'epics' && <EpicsView {...{ epics, issues }} currentProject={project} onSelectIssue={selectIssue} onCreateEpic={() => setModal('epic')}/>}
+            {view === 'analytics' && <AnalyticsView stats={projectStats(issues, sprints)} />}
+            {view === 'members' && <MembersView {...{ project, user, users, refresh }} />}
+            {view === 'api-docs' && <SwaggerExplorer projectId={project.id}/>}
+            {view === 'architecture' && <ArchitectureHub/>}
+          </>}
+      </main>
     </div>
-  );
+
+    {invite && projects && !detail && !modal && <Dialog title="Project invitation" onClose={() => { dismissInvite(); close(); }} busy={busy}>
+      <div className="panel w-full max-w-md space-y-4 p-6">
+        <h2 className="text-lg font-bold">Join this project?</h2>
+        <p className="text-sm">You’re signed in as {user.email}. Your name will be visible to project members.</p>
+        {message && <p className="notice" role="alert">{message}</p>}
+        <div className="flex justify-end gap-2">
+          <button className="secondary" disabled={busy} onClick={() => { dismissInvite(); close(); }}>Cancel</button>
+          <button className="primary" disabled={busy} onClick={() => perform(async () => {
+            const result = await api<{ project: Project }>('/join', { token: invite });
+            dismissInvite();
+            addProject(result.project);
+          })}>Join project</button>
+        </div>
+      </div>
+    </Dialog>}
+    {modal === 'project' && <CreateProjectModal isOpen onClose={close} errorMessage={message}
+      onCreateProject={input => perform(async () => addProject((await api<{project: Project}>('/projects', input)).project))}/>}
+    {modal === 'issue' && project && <CreateIssueModal currentProject={project} {...{ users, epics, source }} initialSprint={targetSprint}
+      sprints={sprints.filter(s => s.status !== 'CLOSED')} destination={view === 'backlog' ? 'backlog' : 'board'}
+      errorMessage={message} onClose={close} onCreateIssue={input => perform(async () => {
+        const { issue } = await api<{issue: Issue}>('/issues', input);
+        generation.current++;
+        setCreated(issue.id);
+        if (boardSprint && (issue.sprintId || 'none') !== boardSprint) setBoardSprint('');
+        setData(prev => ({ ...prev, issues: [...prev.issues, issue] }));
+        navigate(issue.status === 'BACKLOG' ? 'backlog' : 'board');
+      })}/>}
+    {(modal === 'sprint' || modal === 'epic') && project && <Dialog title={'Create ' + modal} onClose={close} busy={busy}>
+      <form className="panel w-full max-w-md space-y-4 p-6 text-sm" onSubmit={event => {
+        event.preventDefault();
+        const inputs = Object.fromEntries(new FormData(event.currentTarget));
+        perform(async () => {
+          await api('/' + modal + 's', { ...inputs, projectId: project.id });
+          close();
+          await refresh();
+        });
+      }}>
+        <h2 className="text-lg font-bold">Create {modal}</h2>
+        {message && <p className="notice" role="alert">{message}</p>}
+        <label className="block">Name<input data-focus required className="field mt-1" maxLength={120}
+          name={modal === 'sprint' ? 'name' : 'summary'} defaultValue={modal === 'sprint' ? 'Sprint ' + (sprints.length + 1) : ''}/></label>
+        <label className="block">Goal (optional)<textarea className="field mt-1" maxLength={4000} name={modal === 'sprint' ? 'goal' : 'description'}/></label>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button>
+          <button className="primary" disabled={busy}>Create {modal}</button>
+        </div>
+      </form>
+    </Dialog>}
+    {detail && <IssueDetailModal {...detail} {...{ users, epics, sprints, busy }} error={message} currentUser={user}
+      onClose={close} onUpdateIssue={update}
+      onAddComment={(id, content) => perform(async () => {
+        const { comment } = await api<{comment: Comment}>('/issues/' + id + '/comments', { content });
+        setDetail(prev => ({ ...prev, comments: [...prev.comments, comment] }));
+      })}
+      onAddAttachment={(id, url) => perform(async () => {
+        const { attachment } = await api<{attachment: Attachment}>('/issues/' + id + '/attachments', { url });
+        setDetail(prev => ({ ...prev, attachments: [...prev.attachments, attachment] }));
+      })}
+      onDuplicate={() => { close(); setSource(detail.issue); openIssue(); }}
+      onDeleteIssue={id => perform(async () => {
+        await api('/issues/' + id, {}, 'DELETE');
+        generation.current++;
+        setData(prev => ({ ...prev, issues: prev.issues.filter(i => i.id !== id) }));
+        close();
+      })}/>}
+  </div>;
 }
