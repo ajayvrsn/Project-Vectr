@@ -1,51 +1,59 @@
-import { Issue, Project, User, Epic, Sprint, Comment, ActivityLog, Attachment, SystemStats, IssueStatus } from '../src/types.js';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
-// Registered Users in memory
-export const USERS: User[] = [
-  {
-    id: 'user-1',
-    name: 'Alex Rivers',
-    email: 'alex.rivers@company.demo',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    role: 'ADMIN',
-    department: 'Engineering Lead'
-  }
-];
-
-// User-created Projects, Epics, Sprints, and Issues (Empty by default for fresh user workspaces)
-export let PROJECTS: Project[] = [];
-
-export let EPICS: Epic[] = [];
-
-export let SPRINTS: Sprint[] = [];
-
-export let ISSUES: Issue[] = [];
-
-export let COMMENTS: Comment[] = [];
-
-export let ACTIVITY_LOGS: ActivityLog[] = [];
-
-export let ATTACHMENTS: Attachment[] = [];
-
-// Match the lifetime of the in-memory store. Projects can share a key prefix.
-const lastIssueNumbers = new Map<string, number>();
-export function generateIssueKey(projectId: string): string {
-  const project = PROJECTS.find(p => p.id === projectId);
-  if (!project) return undefined;
-  const number = (lastIssueNumbers.get(project.key) ?? 100) + 1;
-  lastIssueNumbers.set(project.key, number);
-  return `${project.key}-${number}`;
+export function openDatabase(file = 'data/vectr.sqlite') {
+  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), prefix TEXT NOT NULL, data TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS members (
+      project_id TEXT REFERENCES projects(id), user_id TEXT REFERENCES users(id),
+      PRIMARY KEY(project_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS by_user ON members(user_id);
+    CREATE TABLE IF NOT EXISTS invites (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id), digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS epics (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), data TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sprints (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), data TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS counters (prefix TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS issues (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), issue_key TEXT UNIQUE NOT NULL,
+      data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS issues_by_project ON issues(project_id);
+    CREATE TABLE IF NOT EXISTS events (
+      issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS events_by_issue ON events(issue_id);
+  `);
+  return db;
 }
 
-export function addActivityLog(issueId: string, userId: string, field: string, oldValue: string, newValue: string) {
-  const log: ActivityLog = {
-    id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    issueId,
-    userId,
-    field,
-    oldValue,
-    newValue,
-    timestamp: new Date().toISOString()
-  };
-  ACTIVITY_LOGS.unshift(log);
+export function transaction<T>(db: DatabaseSync, operation: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = operation();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }

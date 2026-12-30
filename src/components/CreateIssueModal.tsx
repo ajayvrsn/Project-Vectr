@@ -1,10 +1,14 @@
+import { Dialog } from './Dialog';
 import React, { useState } from 'react';
-import { X, Plus, Bookmark, Bug, CheckSquare, Layers } from 'lucide-react';
+import { X, Plus } from 'lucide-react';
 import { Issue, IssueType, IssuePriority, User, Epic, Sprint, Project } from '../types';
 
 interface CreateIssueModalProps {
   currentProject: Project;
   source?: Issue;
+  initialSprint?: string;
+  destination?: 'board' | 'backlog';
+  errorMessage?: string;
   users: User[];
   epics: Epic[];
   sprints: Sprint[];
@@ -14,6 +18,7 @@ interface CreateIssueModalProps {
     description: string;
     type: IssueType;
     priority: IssuePriority;
+    status?: 'SELECTED' | 'BACKLOG';
     storyPoints: number;
     assigneeId?: string;
     epicId?: string;
@@ -27,6 +32,9 @@ interface CreateIssueModalProps {
 export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   currentProject,
   source,
+  initialSprint,
+  destination,
+  errorMessage,
   users,
   epics,
   sprints,
@@ -40,7 +48,8 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   const [storyPoints, setStoryPoints] = useState(source?.storyPoints ?? 3);
   const [assigneeId, setAssigneeId] = useState(users.find(u => u.id === source?.assigneeId)?.id ?? '');
   const [epicId, setEpicId] = useState(epics.find(e => e.id === source?.epicId)?.id ?? '');
-  const [sprintId, setSprintId] = useState(source ? '' : sprints[0]?.id ?? '');
+  const [sprintId, setSprintId] = useState(source || destination === 'backlog' ? '' :
+    initialSprint ?? sprints.find(s => s.status === 'ACTIVE')?.id ?? (destination ? 'board' : sprints[0]?.id ?? ''));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -63,7 +72,8 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
       storyPoints,
       assigneeId: assigneeId || undefined,
       epicId: epicId || undefined,
-      sprintId: sprintId || undefined,
+      sprintId: sprintId && sprintId !== 'board' ? sprintId : undefined,
+      status: sprintId ? 'SELECTED' : 'BACKLOG',
       projectId: currentProject.id
     });
 
@@ -73,129 +83,121 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div
-        id="vectr-create-issue-modal"
-        className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white dark:bg-[#121215] rounded-xl shadow-2xl border border-[#DFE1E6] dark:border-[#2A2A30] text-[#172B4D] dark:text-zinc-100 animate-in zoom-in-95 transition-colors duration-200"
-      >
-        {/* Modal Header */}
-        <div className="px-6 py-4 bg-[#F4F5F7] dark:bg-[#18181C] border-b border-[#DFE1E6] dark:border-[#222226] flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-[#172B4D] dark:text-white text-base">
-            <Plus className="w-5 h-5 text-[#0052CC] dark:text-[#CCFF00]" />
-            <span>{source ? 'Duplicate ' + source.key : 'Create Issue'} in {currentProject.name}</span>
+    <Dialog title="Create issue" onClose={onClose} busy={saving}>
+      <div id="vectr-create-issue-modal" className="panel w-full max-w-2xl max-h-[94dvh] overflow-y-auto shadow-2xl">
+        <div className="flex items-center justify-between gap-2 p-4 sm:px-6 border-b border-[var(--line)]">
+          <div className="min-w-0">
+            <p className="truncate text-sm text-[var(--muted)]">{currentProject.name}</p>
+            <h2 className="font-display text-2xl font-bold tracking-tight">{source ? 'Duplicate ' + source.key : 'Create issue'}</h2>
           </div>
-          <button disabled={saving} onClick={onClose} className="p-1 rounded hover:bg-[#EBECF0] dark:hover:bg-[#27272A] text-[#5E6C84] dark:text-zinc-400 hover:text-[#172B4D] dark:hover:text-white transition">
-            <X className="w-5 h-5" />
-          </button>
+          <button aria-label="Close" disabled={saving} onClick={onClose} className="icon-btn"><X size={20}/></button>
         </div>
-
-        {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
-          {error && <div className="p-3 bg-red-50 text-red-700 font-semibold rounded border border-red-200">{error}</div>}
-
-          {/* Issue Type & Priority */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Issue Type</label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as IssueType)}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 font-semibold text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
-              >
-                <option value="STORY">🟢 Story</option>
-                <option value="BUG">🔴 Bug</option>
-                <option value="TASK">🔵 Task</option>
-                <option value="SUBTASK">Subtask</option>
-                <option value="EPIC">🟣 Epic</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Priority</label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as IssuePriority)}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
-              >
-                <option value="HIGHEST">HIGHEST</option>
-                <option value="HIGH">HIGH</option>
-                <option value="MEDIUM">MEDIUM</option>
-                <option value="LOW">LOW</option>
-                <option value="LOWEST">LOWEST</option>
-              </select>
-            </div>
-          </div>
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 text-sm">
+          {(error || errorMessage) && <div role="alert" className="notice">{errorMessage || error}</div>}
 
           {/* Summary */}
           <div>
-            <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">
+            <label className="font-semibold block mb-1">
               Summary <span className="text-red-500">*</span>
             </label>
-            <input
+            <input aria-label="Summary"
               type="text"
-              placeholder="e.g., Implement OAuth2 refresh token revocation queue"
+              placeholder="What needs to be done?"
               value={summary}
               onChange={(e) => {
                 setSummary(e.target.value);
                 if (error) setError('');
               }}
-              className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2.5 text-sm font-medium text-[#172B4D] dark:text-white placeholder:text-zinc-500 focus:border-[#0052CC] dark:focus:border-[#CCFF00] focus:outline-none"
-              autoFocus
+              className="field"
+              data-focus maxLength={240} required
             />
           </div>
 
           {/* Description */}
           <div>
-            <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Description</label>
-            <textarea
-              rows={4}
-              placeholder="Provide objective requirements, steps to reproduce, or technical details..."
+            <label className="font-semibold block mb-1">Description</label>
+            <textarea aria-label="Description"
+              rows={3} maxLength={20000}
+              placeholder="Add context or steps to reproduce…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2.5 text-xs font-mono text-[#172B4D] dark:text-white placeholder:text-zinc-500 focus:border-[#0052CC] dark:focus:border-[#CCFF00] focus:outline-none"
+              className="field"
             />
           </div>
 
-          {/* Assignee, Story Points, Epic, Sprint */}
-          <div className="grid grid-cols-2 gap-4">
+          {/* Issue type & Priority */}
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Assignee</label>
-              <select
+              <label className="font-semibold block mb-1">Issue type</label>
+              <select aria-label="Issue type"
+                value={type}
+                onChange={(e) => setType(e.target.value as IssueType)}
+                className="field"
+              >
+                <option value="STORY">Story</option>
+                <option value="BUG">Bug</option>
+                <option value="TASK">Task</option>
+                <option value="SUBTASK">Subtask</option>
+                <option value="EPIC">Epic issue</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="font-semibold block mb-1">Priority</label>
+              <select aria-label="Priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as IssuePriority)}
+                className="field"
+              >
+                <option value="HIGHEST">Highest</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+                <option value="LOWEST">Lowest</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Assignee, Story points, Epic, Sprint */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="font-semibold block mb-1">Assignee</label>
+              <select aria-label="Assignee"
                 value={assigneeId}
                 onChange={(e) => setAssigneeId(e.target.value)}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
+                className="field"
               >
                 <option value="">Unassigned</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
+                    {u.name}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Story Points</label>
-              <input
+              <label className="font-semibold block mb-1">Story points</label>
+              <input aria-label="Story points"
                 type="number"
                 min="0"
                 max="40"
                 value={storyPoints}
                 onChange={(e) => setStoryPoints(Number(e.target.value))}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 font-mono font-bold text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
+                className="field"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Epic Link</label>
-              <select
+              <label className="font-semibold block mb-1">Epic link</label>
+              <select aria-label="Epic link"
                 value={epicId}
                 onChange={(e) => setEpicId(e.target.value)}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
+                className="field"
               >
-                <option value="">No Epic</option>
+                <option value="">No epic</option>
                 {epics.map((ep) => (
                   <option key={ep.id} value={ep.id}>
                     {ep.summary}
@@ -205,13 +207,14 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
             </div>
 
             <div>
-              <label className="font-bold text-[#5E6C84] dark:text-zinc-400 uppercase tracking-wider block mb-1">Sprint</label>
-              <select
+              <label className="font-semibold block mb-1">Destination</label>
+              <select aria-label="Destination"
                 value={sprintId}
                 onChange={(e) => setSprintId(e.target.value)}
-                className="w-full bg-white dark:bg-[#18181C] border border-[#DFE1E6] dark:border-[#2E2E36] rounded p-2 text-[#172B4D] dark:text-white focus:outline-none focus:border-[#0052CC] dark:focus:border-[#CCFF00]"
+                className="field"
               >
                 <option value="">Backlog</option>
+                <option value="board">To do (no sprint)</option>
                 {sprints.map((sp) => (
                   <option key={sp.id} value={sp.id}>
                     {sp.name}
@@ -222,25 +225,25 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
           </div>
 
           {/* Footer Buttons */}
-          <div className="pt-4 border-t border-[#DFE1E6] dark:border-[#222226] flex items-center justify-end gap-3">
+          <div className="pt-4 border-t border-[var(--line)] flex items-center justify-end gap-3">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="px-4 py-2 bg-[#EBECF0] hover:bg-[#DFE1E6] text-[#172B4D] dark:bg-[#1C1C20] dark:hover:bg-[#27272A] dark:text-white font-semibold rounded transition"
+              className="secondary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 bg-[#0052CC] hover:bg-[#0065FF] text-white dark:bg-[#CCFF00] dark:text-black dark:hover:bg-[#B8E600] font-bold rounded shadow-xs transition"
+              className="primary"
             >
-              {saving ? 'Saving…' : source ? 'Create Copy' : 'Create Issue'}
+              {saving ? 'Saving…' : source ? 'Create Copy' : 'Create issue'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };
