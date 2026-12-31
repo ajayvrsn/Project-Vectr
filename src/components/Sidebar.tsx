@@ -1,8 +1,9 @@
 import React from 'react';
-import { ChartNoAxesColumn, CodeXml, Columns3, Layers, List, Map, Plus, Users, X } from 'lucide-react';
+import { ChartNoAxesColumn, CodeXml, Columns3, Layers, List, ListChecks, Map, Plus, Users, X } from 'lucide-react';
 import type { Project } from '../types';
 
 const links = [
+  ['my-work', 'My Work', ListChecks],
   ['board', 'Board', Columns3], ['backlog', 'Backlog', List], ['epics', 'Roadmap', Map],
   ['analytics', 'Reports', ChartNoAxesColumn], ['members', 'Members', Users],
   ['api-docs', 'API explorer', CodeXml], ['architecture', 'Architecture', Layers]
@@ -20,7 +21,7 @@ export function Sidebar({ project, view, navigate, close, createProject }: {
     </div>
     <nav aria-label="Project">
       {links.map(([id, label, Icon]) => <React.Fragment key={id}>
-        {(id === 'board' || id === 'api-docs') && <h3>{id === 'board' ? 'Workspace' : 'Developer tools'}</h3>}
+        {(id === 'my-work' || id === 'api-docs') && <h3>{id === 'my-work' ? 'Workspace' : 'Developer tools'}</h3>}
         <button aria-current={view === id ? 'page' : undefined} onClick={() => navigate(id)}>
           <Icon size={19}/>{label}
         </button>

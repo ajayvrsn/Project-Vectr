@@ -35,7 +35,9 @@ Owners manage invitations and membership. All members can create, edit and delet
 ## Working with issues
 
 - Drag a card to another column, or use its status menu on a phone or with a keyboard. Swipe across columns on a phone or choose **List** to scroll through all statuses vertically. Vectr remembers the view on this browser.
-- Press `/` to search Board or Backlog. Combine keywords with filters such as `type:bug priority:high status:in-progress label:api assignee:me`. Escape clears the search.
+- Open **My Work** to see your assignments across all projects. **Open** includes backlog items. **High priority** shows unfinished issues marked High or Highest. **Done** shows completed assignments. Filter by project or sort within each status. The banner always counts all your assignments.
+- Change status directly in **My Work**, open a title to edit the issue, or choose a project name to visit its board. **Create issue** uses the project in the top bar and defaults to assigning you.
+- Press `/` to search My Work, Board or Backlog. Combine keywords with filters such as `type:bug priority:high status:in-progress label:api assignee:me`. Escape clears the search.
 - Select a member’s initials or use **Filter** to narrow the board. Use the menu on a column to sort it. The banner counts all issues in the selected sprint or project, including any backlog items. Search and assignee filters only change the visible cards.
 - Backlog CSV exports matching unscheduled work. Duplicating an issue opens an editable copy in the backlog without its comments, history or links. The API explorer shows read-only requests for the signed-in account.
 

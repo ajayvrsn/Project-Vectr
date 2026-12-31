@@ -6,6 +6,7 @@ import { projectStats } from './stats';
 import { Header } from './components/Header';
 import { Sidebar, type View } from './components/Sidebar';
 import { BoardView } from './components/BoardView';
+import { MyWorkView } from './components/MyWorkView';
 import { BacklogView } from './components/BacklogView';
 import { EpicsView } from './components/EpicsView';
 import { AnalyticsView } from './components/AnalyticsView';
@@ -97,6 +98,8 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
   const [project, setProject] = useState<Project>();
   const [data, setData] = useState<Workspace>();
   const [view, setView] = useState<View>('board');
+  const personal = view === 'my-work';
+  const [assigned, setAssigned] = useState<Issue[]>();
   const [sidebar, setSidebar] = useState(desktop.matches);
   const [query, search] = useState('');
   const [error, setError] = useState('');
@@ -104,19 +107,24 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
   const [source, setSource] = useState<Issue>();
   const [boardSprint, setBoardSprint] = useState('');
   const [detail, setDetail] = useState<Detail>();
+  const [otherProject, setOtherProject] = useState<{ project: Project; data: Workspace }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const generation = useRef(0);
+  const navigation = useRef(0);
   const [created, setCreated] = useState('');
   const projectKey = 'vectr_project_' + user.id;
 
   function close() {
     setDetail(undefined);
+    setOtherProject(undefined);
     setSource(undefined);
     setModal(undefined);
     setMessage('');
   }
   function navigate(next: View) {
+    navigation.current++;
+    if (next !== 'my-work') setAssigned(undefined);
     setView(next);
     search('');
     if (!desktop.matches) setSidebar(false);
@@ -146,8 +154,16 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
     if (!project) return;
     const request = ++generation.current;
     try {
-      const result = await api<Workspace>('/workspace?projectId=' + project.id);
-      if (request === generation.current) { setData(result); setError(''); }
+      const [workspace, memberships, mine] = await Promise.all([
+        api<Workspace>('/workspace?projectId=' + project.id),
+        personal ? api<{ projects: Project[] }>('/projects') : undefined,
+        personal ? api<{ issues: Issue[] }>('/issues?assigneeId=' + encodeURIComponent(user.id)) : undefined
+      ]);
+      if (request !== generation.current) return;
+      setData(workspace);
+      if (memberships) setProjects(memberships.projects);
+      if (mine) setAssigned(mine.issues);
+      setError('');
     } catch (err) {
       if (request !== generation.current) return;
       if (err.status === 404) { select(); await loadProjects(); }
@@ -166,8 +182,8 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
     const poll = () => { if (!document.hidden) refresh(); };
     const timer = setInterval(poll, 30000);
     window.addEventListener('focus', poll);
-    return () => { clearInterval(timer); window.removeEventListener('focus', poll); };
-  }, [project]);
+    return () => { generation.current++; clearInterval(timer); window.removeEventListener('focus', poll); };
+  }, [project, personal]);
   async function perform(action: () => Promise<void>) {
     if (busy) return false;
     setBusy(true);
@@ -186,17 +202,30 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
   const openProject = () => { if (!desktop.matches) setSidebar(false); setModal('project'); };
   const openIssue = () => setModal('issue');
   async function selectIssue(issue: Issue) {
-    const request = ++generation.current;
     await perform(async () => {
-      const result = await api<Detail>('/issues/' + issue.id);
-      if (request === generation.current) setDetail(result);
+      const page = navigation.current;
+      const owner = projects.find(p => p.id === issue.projectId);
+      if (!owner) throw new Error('This project is no longer available.');
+      const [result, workspace] = await Promise.all([
+        api<Detail>('/issues/' + issue.id),
+        owner.id !== project.id ? api<Workspace>('/workspace?projectId=' + owner.id) : undefined
+      ]);
+      if (page !== navigation.current) return;
+      if (workspace) setOtherProject({ project: owner, data: workspace });
+      setDetail(result);
     });
   }
   async function update(id: string, changes: Partial<Issue>) {
     return perform(async () => {
+      const page = navigation.current;
       const { issue } = await api<{ issue: Issue }>('/issues/' + id, changes, 'PATCH');
-      generation.current++;
+      if (page === navigation.current) generation.current++;
       setData(prev => prev && ({ ...prev, issues: prev.issues.map(i => i.id === id ? issue : i) }));
+      setAssigned(prev => {
+        if (!prev) return prev;
+        const rest = prev.filter(i => i.id !== id);
+        return issue.assigneeId === user.id ? [...rest, issue] : rest;
+      });
       if (detail?.issue.id === id) {
         setDetail(prev => prev && ({ ...prev, issue }));
         const result = await api<Detail>('/issues/' + id);
@@ -205,14 +234,16 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
     });
   }
   const { issues = [], sprints = [], users = [], epics = [] } = data || {};
+  const editorProject = otherProject?.project ?? project;
+  const editor = otherProject?.data ?? data;
   const targetSprint = view !== 'board' ? undefined : boardSprint === 'none' ? 'board'
     : sprints.find(s => s.id === boardSprint && s.status !== 'CLOSED')?.id;
   useEffect(() => {
-    document.title = project ? project.name + ' | Vectr' : 'Vectr';
+    document.title = personal ? 'My Work | Vectr' : project ? project.name + ' | Vectr' : 'Vectr';
     return () => { document.title = 'Vectr'; };
-  }, [project]);
-  const visible = searchIssues(issues, query, users, user.id);
-  const searchable = view === 'board' || view === 'backlog';
+  }, [project, personal]);
+  const visible = searchIssues(personal ? assigned ?? [] : issues, query, personal ? [user] : users, user.id);
+  const searchable = personal || view === 'board' || view === 'backlog';
   const showError = error || (!modal && !detail && !invite && message);
   return <div className="workspace flex h-dvh flex-col overflow-hidden">
     <Header {...{ user, dark, toggleTheme, project, sidebar, query, search, searchable, select }}
@@ -240,6 +271,12 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
             <p>Start a private board to track your work. Invite teammates from Members when you’re ready.</p>
             <button className="primary" onClick={openProject}><Plus size={16}/>Create project</button>
           </div> : <>
+            {personal && (assigned ?
+              <MyWorkView issues={visible} assigned={assigned} projects={projects} busy={busy}
+                searching={!!query.trim()} clearSearch={() => search('')} onSelectIssue={selectIssue}
+                onSelectProject={p => p.id === project.id ? navigate('board') : select(p)}
+                onUpdateIssueStatus={(id, status) => update(id, { status })} onCreate={openIssue}/>
+              : <p className="p-8" role="status">{error ? 'My Work unavailable.' : 'Loading My Work…'}</p>)}
             {view === 'board' && <BoardView key={created} project={project} sprint={boardSprint} setSprint={setBoardSprint} projectIssues={issues} issues={visible} searching={!!query.trim()} {...{ users, epics, sprints }} currentUser={user}
               onSelectIssue={selectIssue} onUpdateIssueStatus={(id, status) => update(id, { status })}
               onOpenCreateIssue={openIssue} showBacklog={() => setView('backlog')} />}
@@ -273,14 +310,19 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
     </Dialog>}
     {modal === 'project' && <CreateProjectModal isOpen onClose={close} errorMessage={message}
       onCreateProject={input => perform(async () => addProject((await api<{project: Project}>('/projects', input)).project))}/>}
-    {modal === 'issue' && project && <CreateIssueModal currentProject={project} {...{ users, epics, source }} initialSprint={targetSprint}
-      sprints={sprints.filter(s => s.status !== 'CLOSED')} destination={view === 'backlog' ? 'backlog' : 'board'}
+    {modal === 'issue' && editorProject && editor && <CreateIssueModal currentProject={editorProject}
+      users={editor.users} epics={editor.epics} source={source} initialSprint={targetSprint}
+      initialAssignee={personal ? user.id : undefined}
+      sprints={editor.sprints.filter(s => s.status !== 'CLOSED')} destination={view === 'backlog' ? 'backlog' : 'board'}
       errorMessage={message} onClose={close} onCreateIssue={input => perform(async () => {
         const { issue } = await api<{issue: Issue}>('/issues', input);
         generation.current++;
         setCreated(issue.id);
-        if (boardSprint && (issue.sprintId || 'none') !== boardSprint) setBoardSprint('');
-        setData(prev => ({ ...prev, issues: [...prev.issues, issue] }));
+        if (otherProject) select(editorProject);
+        else {
+          if (boardSprint && (issue.sprintId || 'none') !== boardSprint) setBoardSprint('');
+          setData(prev => ({ ...prev, issues: [...prev.issues, issue] }));
+        }
         navigate(issue.status === 'BACKLOG' ? 'backlog' : 'board');
       })}/>}
     {(modal === 'sprint' || modal === 'epic') && project && <Dialog title={'Create ' + modal} onClose={close} busy={busy}>
@@ -304,7 +346,8 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
         </div>
       </form>
     </Dialog>}
-    {detail && <IssueDetailModal {...detail} {...{ users, epics, sprints, busy }} error={message} currentUser={user}
+    {detail && editor && <IssueDetailModal {...detail} users={editor.users} epics={editor.epics}
+      sprints={editor.sprints} busy={busy} error={message} currentUser={user}
       onClose={close} onUpdateIssue={update}
       onAddComment={(id, content) => perform(async () => {
         const { comment } = await api<{comment: Comment}>('/issues/' + id + '/comments', { content });
@@ -314,11 +357,12 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
         const { attachment } = await api<{attachment: Attachment}>('/issues/' + id + '/attachments', { url });
         setDetail(prev => ({ ...prev, attachments: [...prev.attachments, attachment] }));
       })}
-      onDuplicate={() => { close(); setSource(detail.issue); openIssue(); }}
+      onDuplicate={() => { setDetail(undefined); setMessage(''); setSource(detail.issue); openIssue(); }}
       onDeleteIssue={id => perform(async () => {
         await api('/issues/' + id, {}, 'DELETE');
         generation.current++;
         setData(prev => ({ ...prev, issues: prev.issues.filter(i => i.id !== id) }));
+        setAssigned(prev => prev?.filter(i => i.id !== id));
         close();
       })}/>}
   </div>;

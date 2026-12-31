@@ -1,0 +1,78 @@
+.assignments { padding: 0 clamp(16px,2.1vw,44px) 64px; }
+.assignment-tools {
+  display: flex; align-items: center; gap: 10px; padding-top: 8px;
+  border-bottom: 1px solid var(--line); margin-bottom: 8px;
+}
+.assignment-tools .select-shell { width: clamp(145px,13vw,225px); }
+.assignment-tools .select-shell:last-child { width: 154px; }
+.assignment-tabs { display: flex; gap: clamp(16px,2vw,36px); margin-right: auto; }
+.assignment-tabs button {
+  display: flex; gap: 7px; align-items: center; height: 64px;
+  font-size: clamp(15px,1.15vw,19px); font-weight: 680; letter-spacing: -.02em;
+  color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.assignment-tabs span {
+  min-width: 23px; padding: 2px 6px; color: var(--ink); background: var(--wash);
+  font-size: .8em; font-variant-numeric: tabular-nums; border-radius: 6px;
+}
+.assignment-tabs button:hover, .assignment-tabs button[aria-pressed=true] { color: var(--accent); }
+.assignment-tabs button[aria-pressed=true] { border-color: var(--sun); }
+.assignment-tabs button[aria-pressed=true] span { background: var(--highlight); color: inherit; }
+.assignments .stage-heading { padding-left: 0; min-height: 54px; }
+.assignments section + section { margin-top: 8px; }
+.assignment {
+  display: grid; grid-template-columns: minmax(0,1fr) 17% 90px 64px 122px;
+  align-items: center; gap: clamp(10px,1.25vw,22px); padding: 10px 16px;
+  color: var(--muted); font-size: 14px; font-weight: 550;
+}
+.assignment + .assignment { border-top: 1px solid var(--line); }
+.assignment-link {
+  display: grid; grid-template-columns: minmax(108px,max-content) 1fr; gap: 14px;
+  align-items: center; text-align: left; overflow-wrap: anywhere; min-height: 40px;
+  font-size: clamp(16px,1.16vw,20px); font-weight: 670; color: var(--ink); letter-spacing: -.02em;
+}
+.assignment-key, .assignment-priority { display: flex; gap: 7px; align-items: center; }
+.assignment-key { font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.assignment-priority { text-transform: capitalize; gap: 5px; }
+.assignment-project { justify-self: start; text-align: left; max-width: 100%; min-height: 36px; }
+.assignment-link:hover, .assignment-project:hover { color: var(--accent); }
+.assignment-project:hover { text-decoration: underline; }
+.assignments-empty { display: grid; justify-items: center; text-align: center; padding: 10vh 0; gap: 8px; }
+.assignments-empty h2 { font: 700 24px var(--font-display); }
+.assignments-empty p, .assignments-empty svg { color: var(--muted); }
+.assignments-empty button { margin-top: 12px; }
+.assignments-empty button svg { color: inherit; }
+@media(max-width: 1180px) {
+  .assignment { grid-template-columns: minmax(0,1fr) 17% 82px 56px 118px; }
+  .assignment-link { grid-template-columns: 1fr; gap: 3px; }
+}
+@media(max-width: 780px) {
+  .assignment-tools { flex-wrap: wrap; padding: 0 0 12px; margin-bottom: 0; }
+  .assignment-tabs { width: 100%; border-bottom: 1px solid var(--line); }
+  .assignment-tabs button { height: 50px; }
+  .assignment-tools .select-shell { flex: 1; }
+  .assignment-tools select { padding-inline: 10px 26px; }
+  .assignment-tools .select-shell svg { right: 7px; }
+  .assignment {
+    grid-template-columns: minmax(0,1fr) auto 120px;
+    gap: 5px 10px; padding: 12px; font-size: 13px;
+  }
+  .assignment-link { grid-area: 1 / 1 / 2 / -1; gap: 8px; }
+  .assignment-key { padding-right: 102px; font-size: 13px; }
+  .assignment-priority { grid-area: 1 / 3; justify-self: end; align-self: start; pointer-events: none; }
+  .assignment .estimate { padding-inline: 8px; }
+  .assignment .row-status { grid-column: 3; }
+}
+@media(max-width: 480px) {
+  .assignments { padding-inline: 12px; }
+  .assignment-tabs { justify-content: space-between; gap: 3px; }
+  .assignment-tabs button { font-size: 14px; gap: 4px; }
+  .assignment-tabs span { min-width: 18px; padding-inline: 4px; }
+  .assignment { grid-template-columns: minmax(0,1fr) auto 117px; gap: 6px; }
+}
+@media(max-width: 365px) {
+  .assignment { grid-template-columns: minmax(0,1fr) 115px; }
+  .assignment-priority, .assignment .row-status { grid-column: 2; }
+  .assignment .estimate { display: none; }
+  .assignment-tools select { font-size: 13px; }
+}
