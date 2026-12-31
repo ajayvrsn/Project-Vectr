@@ -37,6 +37,83 @@ async function register(p, name) {
   await p.locator('[name=password]').fill('example-password');
   await p.locator('button[type=submit]').click();
 }
+
+async function checkMyWork(p) {
+  const api = origin + '/api/v1';
+  const { user } = await (await p.request.get(api + '/auth/me')).json();
+  const { projects: [launch, second] } = await (await p.request.get(api + '/projects')).json();
+  await click(p, 'My Work');
+  await text(p, 'No issues assigned to you');
+  await click(p, 'Create an issue');
+  assert.equal(await p.getByLabel('Assignee', { exact: true }).inputValue(), user.id);
+  await click(p, 'Cancel');
+  await click(p, 'Board');
+  async function assign(project, summary, status, priority, type, storyPoints) {
+    const response = await p.request.post(api + '/issues', {
+      data: { projectId: project.id, summary, status, priority, type, storyPoints, assigneeId: user.id }
+    });
+    assert.equal(response.status(), 201);
+    return (await response.json()).issue;
+  }
+  const bug = await assign(launch, 'Fix the sign-in redirect on mobile', 'IN_PROGRESS', 'HIGHEST', 'BUG', 3);
+  const task = await assign(second, 'Update the onboarding checklist', 'IN_PROGRESS', 'MEDIUM', 'TASK', 2);
+  await assign(launch, 'Review the new welcome screen', 'IN_REVIEW', 'HIGH', 'STORY', 5);
+  await assign(second, 'Check keyboard navigation', 'SELECTED', 'HIGH', 'TASK', 3);
+  await assign(launch, 'Write release notes', 'SELECTED', 'LOW', 'TASK', 1);
+  await assign(second, 'Add project templates', 'BACKLOG', 'MEDIUM', 'STORY', 5);
+  const done = await assign(launch, 'Prepare the test build', 'DONE', 'HIGH', 'TASK', 2);
+  await click(p, 'My Work');
+  await text(p, '6 open · 1 done');
+  const rows = p.locator('.assignment');
+  assert.equal(await rows.count(), 6);
+  assert.ok((await rows.first().innerText()).includes(bug.key));
+  await screenshot(p, 'my-work');
+  await p.getByLabel('Sort within each status').selectOption('updated');
+  assert.ok((await rows.first().innerText()).includes(task.key));
+  await click(p, 'High priority 3');
+  assert.equal(await rows.count(), 3);
+  await p.getByLabel('Filter by project').selectOption(launch.id);
+  assert.equal(await rows.count(), 2);
+  await p.getByLabel('Search issues').fill('type:bug');
+  assert.equal(await rows.count(), 1);
+  await p.getByLabel('Search issues').fill('missing');
+  await click(p, 'Clear filters');
+  assert.equal(await rows.count(), 6);
+  await click(p, 'Dark mode');
+  await p.setViewportSize({ width: 390, height: 844 });
+  await screenshot(p, 'phone-my-work');
+  await p.setViewportSize({ width: 320, height: 740 });
+  assert.ok(await p.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.getByLabel('Status for ' + task.key).selectOption('DONE');
+  await text(p, '5 open · 2 done');
+  await click(p, 'Done 2');
+  await text(p, done.summary);
+  await text(p, task.summary);
+  assert.equal(await rows.count(), 2);
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await click(p, 'Light mode');
+  await click(p, 'Open 5');
+  await p.getByText(bug.summary, { exact: true }).click();
+  const dialog = p.getByRole('dialog');
+  await dialog.waitFor();
+  assert.ok((await dialog.getByLabel('Sprint', { exact: true }).innerText()).includes('Sprint 1'));
+  const assignee = dialog.getByLabel('Assignee', { exact: true });
+  await assignee.selectOption({ label: 'River' });
+  await text(p, '4 open · 2 done');
+  await assignee.selectOption(user.id);
+  await text(p, '5 open · 2 done');
+  await assignee.selectOption({ label: 'River' });
+  await click(p, 'Close issue');
+  await text(p, '4 open · 2 done');
+  assert.equal(await p.getByText(bug.summary, { exact: true }).count(), 0);
+  assert.equal(await p.getByLabel('Switch project').inputValue(), second.id);
+  await p.getByText('Write release notes', { exact: true }).click();
+  await click(p, 'Duplicate issue');
+  await dialog.locator('button[type=submit]').click();
+  await text(p, 'Copy of Write release notes');
+  assert.equal(await p.getByLabel('Switch project').inputValue(), launch.id);
+}
+
 try {
   await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => { throw Error('App exited early'); })]);
   mkdirSync('data/screens', { recursive: true });
@@ -168,6 +245,7 @@ try {
   assert.equal(await p.getByLabel('Summary').inputValue(), 'Keep this draft');
   await p.locator('dialog button[type=submit]').click();
   await text(p, 'Keep this draft');
+  await checkMyWork(p);
   await click(p, 'API explorer');
   await click(p, 'Send REST Request');
   await text(p, 'Status 200');

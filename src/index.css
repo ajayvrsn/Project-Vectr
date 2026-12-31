@@ -4,6 +4,7 @@
 @import './welcome.css';
 @import './workspace.css';
 @import './board.css';
+@import './my-work.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

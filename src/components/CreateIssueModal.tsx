@@ -6,6 +6,7 @@ import { Issue, IssueType, IssuePriority, User, Epic, Sprint, Project } from '..
 interface CreateIssueModalProps {
   currentProject: Project;
   source?: Issue;
+  initialAssignee?: string;
   initialSprint?: string;
   destination?: 'board' | 'backlog';
   errorMessage?: string;
@@ -32,6 +33,7 @@ interface CreateIssueModalProps {
 export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   currentProject,
   source,
+  initialAssignee,
   initialSprint,
   destination,
   errorMessage,
@@ -46,7 +48,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   const [type, setType] = useState<IssueType>(source?.type ?? 'STORY');
   const [priority, setPriority] = useState<IssuePriority>(source?.priority ?? 'MEDIUM');
   const [storyPoints, setStoryPoints] = useState(source?.storyPoints ?? 3);
-  const [assigneeId, setAssigneeId] = useState(users.find(u => u.id === source?.assigneeId)?.id ?? '');
+  const [assigneeId, setAssigneeId] = useState(users.find(u => u.id === (source ? source.assigneeId : initialAssignee))?.id ?? '');
   const [epicId, setEpicId] = useState(epics.find(e => e.id === source?.epicId)?.id ?? '');
   const [sprintId, setSprintId] = useState(source || destination === 'backlog' ? '' :
     initialSprint ?? sprints.find(s => s.status === 'ACTIVE')?.id ?? (destination ? 'board' : sprints[0]?.id ?? ''));

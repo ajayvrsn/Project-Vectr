@@ -4,7 +4,7 @@ import {
   Ellipsis, Funnel, Layers, List, ListTodo, Plus, SquareChartGantt, X, Zap
 } from 'lucide-react';
 import type { Issue, IssueStatus, IssueType, IssuePriority, Project, User, Epic, Sprint } from '../types';
-import { columns } from '../workflow';
+import { columns, priorityRank } from '../workflow';
 import { Avatar } from './Avatar';
 
 interface BoardViewProps {
@@ -24,7 +24,6 @@ interface BoardViewProps {
   showBacklog: () => void;
 }
 
-const priorityRank: Record<IssuePriority, number> = { HIGHEST: 5, HIGH: 4, MEDIUM: 3, LOW: 2, LOWEST: 1 };
 type SortMode = 'default' | 'priority' | 'newest';
 
 export function renderTypeIcon(type: IssueType) {

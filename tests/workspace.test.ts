@@ -57,12 +57,23 @@ test('private projects, single-use invites, scoped access, assignments and revoc
   assert.equal((await request('/users?projectId=' + projectId, guest.cookie)).users.length, 2);
   await request(detail, guest.cookie, { assigneeId: stranger.user.id }, 400, 'PATCH');
   await request(detail, owner.cookie, { assigneeId: guest.user.id }, 200, 'PATCH');
+  const personal = await request('/projects', guest.cookie, { name: 'Personal', key: 'ME' }, 201);
+  const own = await request('/issues', guest.cookie, {
+    projectId: personal.project.id, summary: 'Plan next week', assigneeId: guest.user.id
+  }, 201);
+  await request('/issues', guest.cookie, { projectId: personal.project.id, summary: 'Unassigned' }, 201);
+  const assignments = '/issues?assigneeId=' + guest.user.id;
+  assert.deepEqual((await request(assignments, guest.cookie)).issues, [(await request(detail, guest.cookie)).issue, own.issue]);
+  assert.equal((await request(assignments, owner.cookie)).total, 1);
+  assert.equal((await request(assignments, stranger.cookie)).total, 0);
   await request(detail + '/comments', guest.cookie, { content: 'Ready' }, 201);
   assert.equal((await request(detail, owner.cookie)).comments[0].userId, guest.user.id);
   await request(path + '/members/' + guest.user.id, owner.cookie, {}, 200, 'DELETE');
   assert.equal((await request(detail, owner.cookie)).issue.assigneeId, undefined);
   await request(detail, guest.cookie, {}, 404, 'DELETE');
-  assert.equal((await request('/issues', guest.cookie)).total, 0);
+  assert.deepEqual((await request(assignments, guest.cookie)).issues, [own.issue]);
+  assert.equal((await request('/issues', guest.cookie)).total, 2);
+  await request('/issues?projectId=' + projectId, guest.cookie, undefined, 404);
   await request('/auth/logout', owner.cookie, {});
   await request('/auth/me', owner.cookie, undefined, 401);
 });
