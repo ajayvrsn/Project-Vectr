@@ -16,6 +16,7 @@ async function serve(file: string) {
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   return {
+    db,
     close() { server.close(); db.close(); },
     async request(path: string, cookie = '', data?: object, status = 200, method = data ? 'POST' : 'GET') {
       const response = await fetch(`http://127.0.0.1:${address.port}` + path, {
@@ -71,7 +72,10 @@ test('restart preserves login, issues, history, counters and real project metric
   const file = join(dir, 'test.sqlite');
   let app = await serve(file);
   t.after(() => { app.close(); rmSync(dir, { recursive: true, force: true }); });
-  const { cookie } = await app.request('/auth/register', '', account('tester'), 201);
+  const { cookie, user } = await app.request('/auth/register', '', account('tester'), 201);
+  app.db.prepare('INSERT INTO verified_emails VALUES (?,?)').run(user.id, Date.now());
+  app.db.prepare('INSERT INTO account_tokens VALUES (?,?,?,?,?)')
+    .run(user.id, 'reset', 'example token digest', Date.now(), Date.now() + 60000);
   const { project } = await app.request('/projects', cookie, { key: 'A', name: 'One' }, 201);
   const projectId = project.id;
   const other = (await app.request('/projects', cookie, { key: 'B', name: 'Two' }, 201)).project;
@@ -91,6 +95,8 @@ test('restart preserves login, issues, history, counters and real project metric
   try {
     await restored.request('/auth/me', cookie, undefined, 401);
     const recovered = await restored.request('/auth/login', '', account('tester'));
+    assert.equal(recovered.user.emailVerified, true);
+    assert.equal(restored.db.prepare('SELECT 1 FROM account_tokens').get(), undefined);
     assert.equal((await restored.request(detail, recovered.cookie)).issue.status, 'DONE');
   } finally {
     restored.close();

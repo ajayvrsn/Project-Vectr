@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 const origin = 'http://127.0.0.1:3198';
 const server = spawn(process.execPath, ['dist/server.cjs'], {
   windowsHide: true,
-  env: { ...process.env, VECTR_DB: ':memory:', PORT: '3198', HOST: '127.0.0.1', SECURE_COOKIES: 'false' },
+  env: { ...process.env, VECTR_DB: ':memory:', PORT: '3198', HOST: '127.0.0.1', SECURE_COOKIES: 'false', MAIL_MODE: 'off' },
   stdio: ['ignore', 'pipe', 'inherit']
 });
 const errors = [];

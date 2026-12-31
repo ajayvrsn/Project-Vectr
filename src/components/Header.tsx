@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LogOut, Menu, Moon, Plus, Search, Sun } from 'lucide-react';
-import type { Project, User } from '../types';
+import type { Account, Project } from '../types';
 import { VectrLogo } from './VectrLogo';
 import { Avatar } from './Avatar';
 
@@ -8,7 +8,7 @@ interface HeaderProps {
   project: Project | null;
   projects: Project[];
   select: (project: Project) => void;
-  user: User;
+  user: Account;
   createIssue: () => void;
   createProject: () => void;
   logout: () => void;
@@ -70,6 +70,7 @@ export function Header({ project, projects, select, user, createIssue, createPro
         </button>
         {profile && <div className="panel absolute right-0 z-20 mt-2 w-60 p-4 text-sm shadow-xl">
           <strong className="block truncate">{user.name}</strong><p className="truncate text-[var(--muted)]">{user.email}</p>
+          {user.emailVerified && <p className="mt-2 text-xs font-bold text-[var(--accent)]">Email verified</p>}
           <button className="secondary mt-4 w-full" onClick={logout}><LogOut size={15}/> Sign out</button>
         </div>}
       </div>

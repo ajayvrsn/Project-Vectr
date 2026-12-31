@@ -15,6 +15,16 @@ export function openDatabase(file = 'data/vectr.sqlite') {
     CREATE TABLE IF NOT EXISTS sessions (
       digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS verified_emails (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, verified_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS account_tokens (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL CHECK(purpose IN ('verify', 'reset')),
+      digest TEXT UNIQUE NOT NULL, issued INTEGER NOT NULL, expires INTEGER NOT NULL,
+      PRIMARY KEY (user_id, purpose)
+    );
+    CREATE INDEX IF NOT EXISTS account_tokens_expiry ON account_tokens(expires);
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), prefix TEXT NOT NULL, data TEXT NOT NULL
     );

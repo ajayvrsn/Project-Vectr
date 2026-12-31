@@ -14,7 +14,7 @@ import { ArchitectureHub } from './components/ArchitectureHub';
 import { IssueDetailModal } from './components/IssueDetailModal';
 import { CreateIssueModal } from './components/CreateIssueModal';
 import { CreateProjectModal } from './components/CreateProjectModal';
-import { AuthPage } from './components/AuthPage';
+import { AuthPage, type AccountLink, type Session } from './components/AuthPage';
 import { MembersView } from './components/MembersView';
 import { Dialog } from './components/Dialog';
 import type { Project, User, Issue, Epic, Sprint, Comment, ActivityLog, Attachment } from './types';
@@ -24,9 +24,18 @@ type Detail = { issue: Issue; activity: ActivityLog[]; comments: Comment[]; atta
 const desktop = window.matchMedia('(min-width: 1024px)');
 const invitation = () => new URLSearchParams(location.hash.slice(1)).get('invite');
 
+function accountLink(): AccountLink | undefined {
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const kind of ['verify', 'reset'] as const) {
+    if (params.has(kind)) return { kind, token: params.get(kind) };
+  }
+}
+
 export default function App() {
   const [dark, setDark] = useState(() => localStorage.getItem('vectr_theme') === 'dark');
-  const [user, setUser] = useState<User>();
+  const [session, setSession] = useState<Session>({ user: null, mailMode: 'off' });
+  const { user, mailMode } = session;
+  const [link, setLink] = useState(accountLink);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
   const [invite, setInvite] = useState(invitation);
@@ -45,23 +54,43 @@ export default function App() {
     localStorage.removeItem('vectr_user');
     localStorage.removeItem('vectr_auth_token');
     let cancelled = false;
-    api<{ user: User }>('/auth/me').then(data => { if (!cancelled) setUser(data.user); })
-      .catch(err => { if (!cancelled && err.status !== 401) setError(err.message); })
+    api<Session>('/auth/session').then(data => { if (!cancelled) setSession(data); })
+      .catch(err => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setChecking(false); });
-    const changed = () => setInvite(invitation());
+    const changed = () => { setInvite(invitation()); setLink(accountLink()); };
     window.addEventListener('hashchange', changed);
     return () => { cancelled = true; window.removeEventListener('hashchange', changed); };
   }, []);
+  useEffect(() => {
+    // Keep the link in memory only, away from browser history and subsequent requests.
+    if (link) history.replaceState(null, '', location.pathname);
+  }, [link]);
+  useEffect(() => {
+    if (!user || user.emailVerified || mailMode === 'off' || link) return;
+    let cancelled = false;
+    const refresh = () => {
+      api<Session>('/auth/session').then(data => {
+        if (!cancelled && (!data.user || data.user.emailVerified)) setSession(data);
+      }).catch(() => {});
+    };
+    window.addEventListener('focus', refresh);
+    return () => { cancelled = true; window.removeEventListener('focus', refresh); };
+  }, [user, link, mailMode]);
+  const signedOut = (message = '') => { setError(message); setSession({ user: null, mailMode }); };
   if (checking) return <div className="p-8">Loading Vectr…</div>;
-  if (!user) return <AuthPage isDarkMode={dark} onToggleDarkMode={toggleTheme} invited={!!invite}
-    onLoginSuccess={u => { setError(''); setUser(u); }} message={error}/>;
+  if (!user || link || (mailMode !== 'off' && !user.emailVerified)) {
+    return <AuthPage key={(user?.id ?? 'guest') + (link?.kind ?? '')} isDarkMode={dark}
+      onToggleDarkMode={toggleTheme} invited={!!invite} session={session} link={link} message={error}
+      dismissLink={() => setLink(undefined)} signedOut={signedOut}
+      onSession={next => { setError(''); setSession(next); }}/>;
+  }
   return <WorkspacePage key={user.id} user={user} dark={dark} toggleTheme={toggleTheme} invite={invite}
     dismissInvite={() => { history.replaceState(null, '', '/'); setInvite(null); }}
-    signedOut={message => { setError(message || ''); setUser(undefined); }}/>;
+    signedOut={signedOut}/>;
 }
 
 function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedOut }: {
-  user: User; dark: boolean; toggleTheme: () => void; invite: string | null;
+  user: Session['user']; dark: boolean; toggleTheme: () => void; invite: string | null;
   dismissInvite: () => void; signedOut: (message?: string) => void;
 }) {
   const [projects, setProjects] = useState<Project[]>();

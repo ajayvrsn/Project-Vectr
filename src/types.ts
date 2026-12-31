@@ -15,6 +15,12 @@ export interface User {
   department: string;
 }
 
+export interface Account extends User {
+  emailVerified: boolean;
+}
+
+export type MailMode = 'off' | 'preview' | 'smtp';
+
 export interface Project {
   id: string;
   key: string;

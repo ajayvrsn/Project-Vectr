@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import { z } from 'zod';
 import { transaction } from './db.js';
-import { digest, profile, secret } from './auth.js';
+import { profile } from './auth.js';
+import { digest, secret } from './accountLinks.js';
 import type { Project, User } from '../src/types';
 
 const projectInput = z.object({

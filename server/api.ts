@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { authentication } from './auth.js';
+import type { AccountMail } from './mail.js';
 import { transaction } from './db.js';
 import { members, projectRoutes } from './projects.js';
 import type { Issue, Sprint, Epic, Project } from '../src/types';
@@ -27,9 +28,9 @@ const issueInput = z.object({
 
 type RecordTypes = { issues: Issue; sprints: Sprint; epics: Epic };
 
-export function createApi(db: DatabaseSync) {
+export function createApi(db: DatabaseSync, mail?: AccountMail) {
   const router = Router();
-  router.use(authentication(db));
+  router.use(authentication(db, mail));
   router.use(projectRoutes(db));
 
   // All listing queries intersect the requested project with the caller's memberships.
