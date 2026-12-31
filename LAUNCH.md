@@ -9,7 +9,7 @@
 | Day 1 | Run the app locally. Have two or three people try the first-project flow without coaching. Use sample data. | Each person can create a project, find their first issue, move it and find it again after signing back in. |
 | Day 2 | Put a single instance behind restricted HTTPS with a persistent disk. Set `SECURE_COOKIES=true`. Run the backup command, copy the snapshot off-host and try restoring on a separate instance. | A restart and the restore preserve projects and comments. Restored sessions require login. Invitation links point to the hosted domain. |
 | Day 3 | Invite one small team. Have a member assign a task, post a comment, complete a sprint item and check the report. Try a second, independent project. | Members see only their projects. Removing a member prevents subsequent reads and edits. Test on a real phone and a laptop. Record failures and time to first issue. |
-| Before open promotion | Add verified email, password recovery, registration abuse controls and a support contact. Decide who can delete issues. Document privacy, retention and account deletion. Configure monitoring, disk alerts, scheduled off-host backups and rollback. | Recovery, isolation and restoration work on the hosted environment. Load tests match expected project sizes. Users can report problems and reach an operator. |
+| Before open promotion | Enable SMTP and test verification and password resets with a real inbox. Add registration abuse controls and a support contact. Decide who can delete issues. Document privacy, retention and account deletion. Configure monitoring, disk alerts, scheduled off-host backups and rollback. | Recovery, isolation and restoration work on the hosted environment. Load tests match expected project sizes. Users can report problems and reach an operator. |
 
 Pause expansion if work disappears, account boundaries fail, invites go to the wrong project or a user cannot recover access. Keep the prior build and a verified database snapshot available.
 
@@ -28,6 +28,7 @@ Pause expansion if work disappears, account boundaries fail, invites go to the w
 ## Checks to repeat for a release
 
 - Run the type check, test suite, production build, browser test and npm audit from the README.
+- Test the hosted sender with both an existing account and a new registration. Check expired links, resend, sign-in after reset and session revocation in a second browser. Enabling mail requires every existing user to verify before accessing projects.
 - Use independent browser profiles to verify a private project, a shared project, a used invite, and a removed member.
 - Check the light and dark themes, keyboard focus, Escape, mobile scrolling, 200% zoom and a failed save with a draft open.
 - Confirm the production host serves only the compiled UI and API. Keep the development server local.

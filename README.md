@@ -51,6 +51,39 @@ Copy `.env.example` to `.env` only if changing defaults. The server reads enviro
 | `PORT` | `3000` | HTTP port |
 | `VECTR_DB` | `data/vectr.sqlite` | SQLite file on a persistent writable local disk, outside public assets |
 | `SECURE_COOKIES` | `false` | Set to `true` behind HTTPS |
+| `MAIL_MODE` | `off` | Use `preview` for local testing or `smtp` for a hosted workspace |
+
+## Account recovery and email verification
+
+The default `off` setting preserves local sign-in without mail. It disables reset requests and allows unverified accounts into the workspace. Enabling mail requires verification for **all accounts**, including existing users. Confirm the sender works before enabling it on an existing site.
+
+### Test locally without delivering email
+
+1. Stop any server already using port 3000 and run `npm run dev:mail` with the default local settings. Open [Vectr](http://127.0.0.1:3000).
+2. Register a test account. In the project directory, open the newest text file in `data/mail-preview/`. Copy the full link into your browser and select **Verify email**. If you use a different browser, sign in with the same account first.
+3. Sign out, choose **Forgot password?** and request a link. Open the latest reset message, choose a new password, then sign in again.
+
+Preview runs on the loopback interface in a non-production process. It uses a separate session cookie and `data/preview.sqlite` so the usual accounts and projects stay separate. The test suite uses an in-memory database. Treat the preview text files as private. They contain working local links and remain on disk until removed. Use test addresses and passwords only.
+
+### Enable delivery on a hosted site
+
+Use Node 22.18 or newer, HTTPS and a persistent database. Configure the following settings in your host's secret manager or a local, untracked `.env` file.
+
+| Setting | What to supply |
+| --- | --- |
+| `MAIL_MODE` | `smtp` |
+| `APP_ORIGIN` | Public HTTPS origin, such as `https://vectr.example.com`, with no path, query or fragment |
+| `SECURE_COOKIES` | `true` |
+| `SMTP_HOST`, `SMTP_PORT` | Provider hostname and port. Port 465 uses implicit TLS. Other ports use mandatory STARTTLS, defaulting to 587. |
+| `SMTP_USER`, `SMTP_PASS` | SMTP credentials issued by the provider |
+| `MAIL_FROM` | A sender email address authorized by the provider |
+
+Restart the server. Send test messages to an inbox you control on the staging deployment and check that the links point to your own origin. Preserve the URL fragment when delivering links. Delivery is attempted directly by the server. There is no background retry queue.
+
+- Verification requires signing in to the intended account and confirming a single-use link within 24 hours. Use **Resend email** if delivery fails.
+- Password reset requests give the same response for registered and unknown addresses. A reset link lasts 30 minutes. Requests for the same kind of link are limited to one per minute per account. A replacement invalidates the earlier link.
+- A completed password reset confirms control of the inbox, invalidates outstanding account links and signs out all sessions for that account. A change notification is sent. Sign in again using the new password.
+- Links are removed from the address bar on opening. If you reload before submitting, reopen the email link. A successful verification in another tab updates the waiting screen when it regains focus.
 
 ## Verification
 
@@ -63,7 +96,7 @@ npm run test:browser
 npm audit
 ```
 
-The browser test starts the compiled app with an in-memory database on `127.0.0.1:3198`. It uses synthetic accounts in independent Chromium contexts and saves screenshots to `data/screens/`. Tests also cover membership boundaries, identity after deletion, a database restart, backup restoration and project reports. Run the browser test after rebuilding.
+The browser tests start the compiled app with in-memory databases on ports 3198 and 3196. They cover the ordinary workspace and a separate temporary mail preview, using synthetic accounts and independent Chromium contexts. Screenshots go to `data/screens/`. No SMTP messages are sent. Run the browser tests after rebuilding.
 
 ## Docker
 
@@ -76,7 +109,7 @@ Compose binds port 3000 to the host loopback interface and persists `/app/data` 
 
 ## Backups and restoration
 
-Run `npm run backup` to create a timestamped SQLite snapshot under `data/backups/`. Pass an alternative destination with `npm run backup -- /path/to/backups`. The script verifies SQLite integrity and removes sessions and outstanding invitations from the snapshot. Backups still contain account and project data. Restrict access and store a protected copy off the app host.
+Run `npm run backup` to create a timestamped SQLite snapshot under `data/backups/`. Pass an alternative destination with `npm run backup -- /path/to/backups`. The script verifies SQLite integrity and removes sessions, account links and outstanding invitations from the snapshot. Backups still contain account and project data, including email verification status. Restrict access and store a protected copy off the app host.
 
 To restore, stop the server. Keep the current database and its sidecar files together for rollback. Copy a snapshot to a **new** file path on the persistent disk and set `VECTR_DB` to that path. Restart, sign in again, verify projects and comments, and issue fresh invitations. Test the restore on a separate instance before relying on the backup.
 
@@ -84,7 +117,7 @@ To restore, stop the server. Keep the current database and its sidecar files tog
 
 Start with a few personal projects, then one team on a single instance. For remote access, use a persistent disk, HTTPS and a restricted pilot URL. Registration is open to anyone who can reach the app. A private project limits who sees project data. It does not limit account creation.
 
-Before a broader public release, add verified email and account recovery, configure per-client abuse controls at the hosting edge, schedule off-host backups, and check monitoring and restore procedures. The built-in sign-in and registration throttle uses the connection address, so users behind a reverse proxy can share its limit. Load-test the expected workspace size before expanding. The current API loads the whole selected project and the deployment assumes one writable database. Shared hosting with an ephemeral disk will lose data on replacement.
+Before a broader public release, enable and test SMTP delivery, configure per-client abuse controls at the hosting edge, schedule off-host backups, and check monitoring and restore procedures. The built-in throttle uses the connection address, so users behind a reverse proxy can share its limit. Load-test the expected workspace size before expanding. The current API loads the whole selected project and the deployment assumes one writable database. Shared hosting with an ephemeral disk will lose data on replacement.
 
 Google sign-in, email notifications, binary file uploads and live push updates are outside this release. Share HTTPS links to files hosted elsewhere. See [the launch checklist](LAUNCH.md) for the pilot plan and UI review.
 

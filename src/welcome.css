@@ -37,6 +37,14 @@
 .entry footer { font-size: clamp(15px,1.35vw,21px); letter-spacing: -.02em; }
 .entry footer button { text-decoration: underline; text-underline-offset: .18em; font-weight: 530; }
 .entry footer button:hover { color: var(--accent); }
+.entry footer button + button { margin-left: 1em; }
+.forgot-link { font-size: clamp(14px,1.05vw,17px); color: var(--accent); font-weight: 660; }
+.forgot-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.account-step h1 { font-size: clamp(32px,4.1vw,64px); }
+.account-step > p { font-size: clamp(17px,1.4vw,21px); overflow-wrap: anywhere; }
+.account-step form { gap: clamp(14px,2.3vh,24px); margin-block: 3.2vh 2.2vh; }
+.account-note { padding: 13px 16px; border-radius: 8px; background: var(--highlight); font-size: 15px; overflow-wrap: anywhere; }
+.account-note code { font-size: .92em; }
 
 .print-gallery { position: relative; grid-area: 1 / 2 / -1 / 3; background: #f5dfc1; isolation: isolate; overflow: hidden; }
 .print-gallery img {

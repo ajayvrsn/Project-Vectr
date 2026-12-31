@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+
+// Isolate even the preview messages from a developer's own inbox.
+const root = mkdtempSync(join(tmpdir(), 'vectr-browser-'));
+const origin = 'http://127.0.0.1:3196';
+const inbox = join(root, 'data/mail-preview');
+const address = 'avery@example.org';
+const password = 'a local test password';
+const errors = [];
+let server;
+let browser;
+async function link(kind) {
+  for (let i = 0; i < 60; i++) {
+    for (const file of readdirSync(inbox)) {
+      const lines = readFileSync(join(inbox, file), 'utf8').split('\n');
+      if (!lines.includes('To: ' + address)) continue;
+      const url = lines.find(line => line.startsWith(origin + '/#' + kind + '='));
+      if (url) return url;
+    }
+    await delay(100);
+  }
+  throw Error('No ' + kind + ' email in preview inbox');
+}
+async function open(width, height, url = origin) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 500 });
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(url);
+  return page;
+}
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor();
+async function screenshot(page, name) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: 'data/screens/account-' + name + '.png' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+async function signIn(page, value) {
+  await page.locator('[name=email]').fill(address);
+  await page.locator('[name=password]').fill(value);
+  await click(page, 'Sign in');
+}
+
+try {
+  mkdirSync(inbox, { recursive: true });
+  cpSync('dist', join(root, 'dist'), { recursive: true });
+  server = spawn(process.execPath, [resolve('dist/server.cjs')], {
+    cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...process.env, NODE_ENV: 'test', MAIL_MODE: 'preview', VECTR_DB: ':memory:',
+      HOST: '127.0.0.1', PORT: '3196', SECURE_COOKIES: 'false' }
+  });
+  await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => { throw Error('Preview server failed'); })]);
+  browser = await chromium.launch();
+  const desktop = await open(1440, 900);
+  await heading(desktop, 'Sign in to Vectr');
+  await screenshot(desktop, 'sign-in');
+  await click(desktop, 'Create account');
+  await desktop.locator('[name=name]').fill('Avery');
+  await desktop.locator('[name=email]').fill(address);
+  await desktop.locator('[name=password]').fill(password);
+  await click(desktop, 'Create account');
+  await heading(desktop, 'Verify your email');
+  await screenshot(desktop, 'waiting');
+  await click(desktop, 'Resend email');
+  await desktop.getByRole('alert').getByText(/one minute/).waitFor();
+
+  const verify = await link('verify');
+  const phone = await open(390, 844, verify);
+  await signIn(phone, password);
+  await heading(phone, 'Confirm your email');
+  assert.equal(new URL(phone.url()).hash, '');
+  await screenshot(phone, 'verify');
+  await click(phone, 'Verify email');
+  await heading(phone, 'Create your first project');
+  await desktop.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await heading(desktop, 'Create your first project');
+
+  await click(phone, 'Account menu');
+  await phone.getByText('Email verified').waitFor();
+  await click(phone, 'Sign out');
+  await click(phone, 'Forgot password?');
+  await phone.locator('[name=email]').fill(address);
+  await screenshot(phone, 'forgot');
+  await click(phone, 'Send reset link');
+  await heading(phone, 'Check your email');
+  const reset = await link('reset');
+  await phone.goto(reset);
+  await heading(phone, 'Set a new password');
+  assert.equal(new URL(phone.url()).hash, '');
+  await screenshot(phone, 'reset');
+  const next = 'replacement password';
+  await phone.locator('[name=password]').fill(next);
+  await phone.locator('[name=confirm]').fill(password);
+  await click(phone, 'Save new password');
+  await phone.getByRole('alert').waitFor();
+  await phone.locator('[name=confirm]').fill(next);
+  await click(phone, 'Save new password');
+  await heading(phone, 'Password changed');
+  await desktop.reload();
+  await heading(desktop, 'Sign in to Vectr');
+  await click(phone, 'Sign in');
+  await signIn(phone, next);
+  await heading(phone, 'Create your first project');
+  assert.deepEqual(errors, []);
+  console.log('Account verification and password recovery passed in desktop and phone contexts');
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    const stopped = once(server, 'exit');
+    server.kill();
+    await stopped;
+  }
+  rmSync(root, { recursive: true, force: true });
+}

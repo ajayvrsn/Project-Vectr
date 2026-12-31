@@ -15,8 +15,11 @@ try {
 }
 const copy = new DatabaseSync(snapshot);
 try {
-  // Restoring a snapshot must not reactivate old logins or invitations.
+  // Never reactivate a login, invitation or account link when restoring a snapshot.
   copy.exec('DELETE FROM sessions; DELETE FROM invites;');
+  if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_tokens'").get()) {
+    copy.exec('DELETE FROM account_tokens');
+  }
   if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw Error('Backup integrity check failed');
   console.log('Verified backup', snapshot);
 } finally {
