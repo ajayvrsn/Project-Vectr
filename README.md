@@ -1,26 +1,37 @@
-# Vectr
+# <img src="src/art/vectr.svg" width="36" alt=""> Vectr
 
-Vectr is a project tracker for personal boards and small teams. Create an account, start a private project and invite a teammate when you need to share it. The app serves React and a same-origin Express API from one Node process. SQLite stores the workspace on disk.
+**Self-hosted issue tracking for solo projects and small teams.** Plan sprints on a Kanban board, see your assignments across projects and keep your data in SQLite.
+
+[Run locally](#run-locally) · [Docker](#docker) · [Screenshots](#screenshots) · [MIT](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img src="docs/images/board.png" alt="Trail Atlas sprint board with eight issues across To do, In progress, In review and Done. Each card shows its owner, story points and status.">
+</picture>
 
 ## Run locally
 
-Use Node.js 22.18 or later and npm. Node 22 may print an experimental SQLite warning. No database service, API key or environment file is required.
+You need Git, Node.js 22.18 or later and npm. No separate database service, API key or environment file is required.
 
 ```sh
+git clone https://github.com/ajayvrsn/Project-Vectr.git
+cd Project-Vectr
 npm ci
 npm run dev
 ```
 
-Open [Vectr](http://127.0.0.1:3000) and choose **Create account**. Use a password of 12–256 characters. The old preview used temporary demo accounts. Register a new one for this version. Use the same browser hostname each time so the session cookie is available.
+Open [Vectr](http://127.0.0.1:3000), choose **Create account** and [start a private project](#first-project). Use a password of 12–256 characters. Keep the same browser hostname so the session cookie stays available.
 
-To run the compiled app, stop the dev server and run these commands.
+## Screenshots
 
-```sh
-npm run build
-npm start
-```
+Compare planned and completed story points in **Reports**. On your phone, open **My Work** to update issues across projects. These screenshots use sample data.
 
-[Health check](http://127.0.0.1:3000/api/health) should return `"status":"ok"`. Use npm and `package-lock.json` for this release. The older Bun lockfile and the Prisma schema are reference material.
+<p align="center">
+  <a href="docs/images/reports.png"><img src="docs/images/reports.png" width="77%" alt="Trail Atlas report with issues by status and completed versus planned points for four sprints"></a>
+  <a href="docs/images/my-work-mobile.png"><img src="docs/images/my-work-mobile.png" width="21%" alt="My Work in dark mode on a phone, with tasks from Trail Atlas and Field Notes grouped by status"></a>
+</p>
+
+View full size · [Light board](docs/images/board.png) · [Dark board](docs/images/board-dark.png) · [Reports](docs/images/reports.png) · [My Work](docs/images/my-work-mobile.png)
 
 ## First project
 
@@ -44,6 +55,8 @@ Owners manage invitations and membership. All members can create, edit and delet
 Illustrations and fonts are served locally. The sign-in slideshow has previous, next and pause controls. It starts paused when the device requests reduced motion.
 
 ## Configuration
+
+One Node process serves the React app and Express API. SQLite stores your workspace on disk. Node 22 may print an experimental SQLite warning. If you used a temporary account in the original preview, register a new one.
 
 Copy `.env.example` to `.env` only if changing defaults. The server reads environment variables at startup.
 
@@ -106,6 +119,17 @@ Restart the server. Send test messages to an inbox you control on the staging de
 - A completed password reset confirms control of the inbox, invalidates outstanding account links and signs out all sessions for that account. A change notification is sent. Sign in again using the new password.
 - Links are removed from the address bar on opening. If you reload before submitting, reopen the email link. A successful verification in another tab updates the waiting screen when it regains focus.
 
+## Run the compiled app
+
+Stop the dev server and run these commands.
+
+```sh
+npm run build
+npm start
+```
+
+[Health check](http://127.0.0.1:3000/api/health) should return `"status":"ok"`. Use npm and `package-lock.json` for this release. The older Bun lockfile and the Prisma schema are reference material.
+
 ## Verification
 
 ```sh
@@ -141,6 +165,10 @@ Start with a few personal projects, then one team on a single instance. For remo
 Before a broader public release, enable and test SMTP delivery, configure per-client abuse controls at the hosting edge, schedule off-host backups, and check monitoring and restore procedures. The built-in throttle uses the connection address, so users behind a reverse proxy can share its limit. Load-test the expected workspace size before expanding. The current API loads the whole selected project and the deployment assumes one writable database. Shared hosting with an ephemeral disk will lose data on replacement.
 
 Google sign-in, email notifications, binary file uploads and live push updates are outside this release. Share HTTPS links to files hosted elsewhere. See [the launch checklist](LAUNCH.md) for the pilot plan and UI review.
+
+## Feedback
+
+If Vectr helps you plan your work, consider starring the repository. [Open an issue](https://github.com/ajayvrsn/Project-Vectr/issues/new) to suggest a feature or report a bug. For bugs, include the steps you took and what you expected. Use sample data in any screenshots.
 
 ## License
 
