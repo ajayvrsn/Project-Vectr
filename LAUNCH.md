@@ -24,7 +24,7 @@ Pause expansion if work disappears, account boundaries fail, invites go to the w
 
 | Flow | Current experience | Next improvement to validate |
 | --- | --- | --- |
-| First visit | Sign-in and registration use real accounts. One action starts a private project. | Add a short checklist after project creation if testers miss **Members** or **Add issue**. |
+| First visit | A new account opens on a private project prompt. A dismissible guide follows the first issue from creation to a status change. | Check that testers can find **Members** and follow the guide even when the first issue goes into the backlog. |
 | My Work | Each person can see and update their own assignments across projects. | Assign work in two projects, change status from a phone and confirm reassigned issues leave the list. |
 | Board | Drag cards between columns on desktop or use the status menu. List view puts every status in one vertical scroll. Search, sorting and filters work on current project data. | Watch whether phone users discover the next column and the List button. Try defaulting to List on small screens if testers miss work. |
 | Planning | Backlog includes all unscheduled work. The sprint selector works without hovering. | Let teams select sprint dates and decide how to carry unfinished work forward. Current dates default to two weeks from creation. |

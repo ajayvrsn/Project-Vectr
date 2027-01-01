@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { api } from './api';
 import { isDemo, readPreference, savePreference } from './environment';
 import { demoUser } from './demo/identity';
@@ -123,6 +123,13 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
   const navigation = useRef(0);
   const [created, setCreated] = useState('');
   const projectKey = 'vectr_project_' + user.id;
+  const setupKey = 'vectr_setup_' + user.id;
+  const [setupProject, setSetupProject] = useState(() => readPreference(setupKey));
+
+  function dismissSetup() {
+    savePreference(setupKey, '');
+    setSetupProject('');
+  }
 
   function close() {
     setDetail(undefined);
@@ -244,6 +251,11 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
     });
   }
   const { issues = [], sprints = [], users = [], epics = [] } = data || {};
+  const inSetup = !!setupProject && project?.id === setupProject;
+  const progressed = inSetup && issues.some(issue => issue.status !== 'BACKLOG' && issue.status !== 'SELECTED');
+  useEffect(() => {
+    if (progressed) dismissSetup();
+  }, [progressed]);
   const activeSprint = isDemo && sprints.find(s => s.status === 'ACTIVE');
   const boardSprint = sprintFilter ?? (activeSprint ? activeSprint.id : '');
   const editorProject = otherProject?.project ?? project;
@@ -280,9 +292,10 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
       <main className="min-w-0 flex-1 overflow-y-auto" key={project?.id}>
         {!projects || (project && !data) ? <p className="p-8">{error ? 'Workspace unavailable.' : 'Loading workspace…'}</p> :
           !project ? <div className="first-project">
+            <span className="welcome-name">Welcome to Vectr, {user.name.trim().split(/\s+/)[0]}</span>
             <h1>Create your first project</h1>
-            <p>Start a private board to track your work. Invite teammates from Members when you’re ready.</p>
-            <button className="primary" onClick={openProject}><Plus size={16}/>Create project</button>
+            <p>Start with a private board for your tasks and bugs. You can invite teammates from Members whenever you’re ready.</p>
+            <button className="primary" onClick={openProject}>Create project<ArrowRight size={18}/></button>
           </div> : <>
             {personal && (assigned ?
               <MyWorkView issues={visible} assigned={assigned} projects={projects} busy={busy}
@@ -291,6 +304,7 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
                 onUpdateIssueStatus={(id, status) => update(id, { status })} onCreate={openIssue}/>
               : <p className="p-8" role="status">{error ? 'My Work unavailable.' : 'Loading My Work…'}</p>)}
             {view === 'board' && <BoardView key={created} project={project} sprint={boardSprint} setSprint={setBoardSprint} projectIssues={issues} issues={visible} searching={!!query.trim()} {...{ users, epics, sprints }} currentUser={user}
+              dismissSetup={inSetup && !progressed ? dismissSetup : undefined} clearSearch={() => search('')}
               onSelectIssue={selectIssue} onUpdateIssueStatus={(id, status) => update(id, { status })}
               onOpenCreateIssue={openIssue} showBacklog={() => setView('backlog')} />}
             {view === 'backlog' && <BacklogView issues={visible} projectIssues={issues} {...{ sprints, epics, users }}
@@ -322,8 +336,16 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
       </div>
     </Dialog>}
     {modal === 'project' && <CreateProjectModal isOpen onClose={close} errorMessage={message}
-      onCreateProject={input => perform(async () => addProject((await api<{project: Project}>('/projects', input)).project))}/>}
+      onCreateProject={input => perform(async () => {
+        const { project } = await api<{project: Project}>('/projects', input);
+        if (!isDemo && !projects.length) {
+          savePreference(setupKey, project.id);
+          setSetupProject(project.id);
+        }
+        addProject(project);
+      })}/>}
     {modal === 'issue' && editorProject && editor && <CreateIssueModal currentProject={editorProject}
+      firstIssue={inSetup && !source && !otherProject && !issues.length}
       users={editor.users} epics={editor.epics} source={source} initialSprint={targetSprint}
       initialAssignee={personal ? user.id : undefined}
       sprints={editor.sprints.filter(s => s.status !== 'CLOSED')} destination={view === 'backlog' ? 'backlog' : 'board'}

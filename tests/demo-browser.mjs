@@ -34,6 +34,7 @@ async function open(width, height, hash = '') {
   await p.goto(url + hash);
   await text(p, '2 of 8 issues done');
   assert.equal(await p.locator('[data-card]').count(), 8);
+  assert.equal(await p.locator('.board-guide').count(), 0);
   return p;
 }
 

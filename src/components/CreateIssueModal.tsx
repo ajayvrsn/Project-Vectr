@@ -5,6 +5,7 @@ import { Issue, IssueType, IssuePriority, User, Epic, Sprint, Project } from '..
 
 interface CreateIssueModalProps {
   currentProject: Project;
+  firstIssue?: boolean;
   source?: Issue;
   initialAssignee?: string;
   initialSprint?: string;
@@ -32,6 +33,7 @@ interface CreateIssueModalProps {
 
 export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   currentProject,
+  firstIssue,
   source,
   initialAssignee,
   initialSprint,
@@ -103,6 +105,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
               Summary <span className="text-red-500">*</span>
             </label>
             <input aria-label="Summary"
+              aria-describedby={firstIssue ? 'summary-hint' : undefined}
               type="text"
               placeholder="What needs to be done?"
               value={summary}
@@ -113,6 +116,9 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
               className="field"
               data-focus maxLength={240} required
             />
+            {firstIssue && <p id="summary-hint" className="mt-2 text-[var(--muted)]">
+              A short title like “Review the homepage” is enough. You can fill in the rest later.
+            </p>}
           </div>
 
           {/* Description */}
