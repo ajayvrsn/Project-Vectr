@@ -68,7 +68,11 @@
   background: url('./art/summit.webp') right bottom / max(100%,1150px) auto no-repeat;
   mask-image: linear-gradient(transparent 25%, black 78%);
 }
-.first-project h1 { max-width: 11em; font-size: clamp(44px,5.3vw,90px); }
+.welcome-name {
+  color: var(--accent); font-size: clamp(16px,1.5vw,22px); font-weight: 700;
+  max-width: min(100%, 32em); overflow-wrap: anywhere; margin-bottom: 14px;
+}
+.first-project h1 { max-width: 11em; font-size: clamp(44px,5.3vw,90px); text-wrap: balance; }
 .first-project p { max-width: 440px; font-size: 18px; padding-block: 20px 26px; }
 .first-project button { font-size: 16px; min-height: 48px; padding-inline: 22px; }
 .dark .first-project { background: #1a1917; }
@@ -99,7 +103,10 @@
   .account-tools .primary { padding-inline: 10px; min-height: 38px; }
   .account-tools .primary span { display: none; }
   .first-project { justify-content: flex-start; padding-top: 12vh; }
-  .first-project::before { background-size: 880px auto; background-position: 87% bottom; }
+  .first-project::before {
+    background-size: 880px auto; background-position: 87% bottom;
+    mask-image: linear-gradient(to top, black 170px, transparent 290px);
+  }
 }
 @media(max-width:385px) {
   .account-tools { gap: 4px; }

@@ -39,6 +39,36 @@ async function register(p, name) {
   await p.locator('button[type=submit]').click();
 }
 
+async function checkSetupDismissal(p) {
+  await register(p, 'Morgan');
+  await text(p, 'Welcome to Vectr, Morgan');
+  await click(p, 'Dark mode');
+  await screenshot(p, 'phone-welcome');
+  await click(p, 'Create project');
+  await p.getByLabel('Project name').fill('Trail guide');
+  await p.locator('dialog button[type=submit]').click();
+  await text(p, 'No issues yet');
+  await screenshot(p, 'phone-setup');
+  await p.setViewportSize({ width: 320, height: 740 });
+  assert.ok(await p.locator('.board-guide').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click(p, 'Add your first issue');
+  await p.getByLabel('Summary').fill('Choose the route');
+  await p.getByLabel('Destination').selectOption({ label: 'Backlog' });
+  await p.locator('dialog button[type=submit]').click();
+  await text(p, 'Choose the route');
+  await click(p, 'Toggle navigation');
+  await click(p, 'Board');
+  await click(p.locator('.board-guide'), 'backlog');
+  await text(p, 'Choose the route');
+  await click(p, 'Toggle navigation');
+  await click(p, 'Board');
+  await click(p, 'Dismiss setup guide');
+  await p.reload();
+  await button(p, 'See 1 in the backlog').waitFor();
+  assert.equal(await p.locator('.board-guide').count(), 0);
+  await p.close();
+}
+
 async function checkMyWork(p) {
   const api = origin + '/api/v1';
   const { user } = await (await p.request.get(api + '/auth/me')).json();
@@ -129,28 +159,44 @@ try {
   await click(p, 'Previous landscape');
   await click(p, 'Play slideshow');
   await register(p, 'Taylor');
+  await text(p, 'Welcome to Vectr, Taylor');
+  await screenshot(p, 'welcome');
   await click(p, 'Create project');
   await p.getByLabel('Project name').fill('Launch planning');
   await p.getByLabel('Project key').fill('LAUN');
   await p.locator('dialog button[type=submit]').click();
+  await text(p, 'No issues yet');
+  await screenshot(p, 'setup');
+  await click(p, 'Add your first issue');
+  assert.ok((await p.locator('#summary-hint').innerText()).includes('short title'));
+  await click(p, 'Cancel');
   await click(p, 'Add issue');
   await p.getByLabel('Summary').fill('Review the mobile release');
   await p.locator('dialog button[type=submit]').click();
   await text(p, 'Review the mobile release');
+  await p.reload();
+  await p.locator('.board-guide [aria-current=step]').filter({ hasText: 'Move a card' }).waitFor();
   const card = p.locator('[data-card]');
   const stage = key => p.locator('[data-stage="' + key + '"]');
   await card.dragTo(stage('IN_PROGRESS'));
   await stage('IN_PROGRESS').locator('[data-card]').waitFor();
+  await p.locator('.board-guide').waitFor({ state: 'detached' });
   await click(p, 'List view');
   await click(p, 'Filter');
   await click(p, 'Bugs');
-  await text(p, 'No matching cards on the board.');
+  await p.getByText('No matching cards on the board.').waitFor();
   await click(p, 'Clear filters');
   await p.keyboard.press('/');
   assert.ok(await p.getByLabel('Search issues').evaluate(el => document.activeElement === el));
   await p.keyboard.type('no such issue');
-  await text(p, 'No matching cards on the board.');
   await p.keyboard.press('Escape');
+  await card.waitFor();
+  await p.getByLabel('Search issues').fill('missing');
+  await p.getByLabel('Filter by sprint').selectOption('none');
+  await click(p, 'Reset search and filters');
+  assert.equal(await p.getByLabel('Search issues').inputValue(), '');
+  assert.equal(await p.getByLabel('Filter by sprint').inputValue(), '');
+  await card.waitFor();
   await p.reload();
   await p.locator('.work-area.list [data-stage="IN_PROGRESS"] [data-card]').waitFor();
   await click(p, 'Board view');
@@ -158,6 +204,7 @@ try {
   await stage('SELECTED').locator('[data-card]').waitFor();
   await p.reload();
   await click(p, 'Review the mobile release');
+  assert.equal(await p.locator('.board-guide').count(), 0);
   await p.getByLabel('Comment', { exact: true }).fill('Ready for a second look');
   await click(p, 'Save Comment');
   await text(p, 'Ready for a second look');
@@ -186,6 +233,7 @@ try {
   await register(phone, 'River');
   await click(phone, 'Join project');
   await text(phone, 'Review the mobile release');
+  assert.equal(await phone.locator('.board-guide').count(), 0);
   await click(phone, 'Dark mode');
   await phone.waitForFunction(() => document.documentElement.classList.contains('dark'));
   await screenshot(phone, 'phone-board');
@@ -239,6 +287,7 @@ try {
   await text(p, 'Create a sprint in Backlog to track points here.');
   await click(p, 'Board');
   assert.equal(await p.getByText('Review the mobile release').count(), 0);
+  assert.equal(await p.locator('.board-guide').count(), 0);
   await click(p, 'Add issue');
   await p.getByLabel('Summary').fill('Keep this draft');
   await p.route('**/api/v1/issues', route => route.abort(), { times: 1 });
@@ -256,6 +305,8 @@ try {
   await click(p, 'Account menu');
   await click(p, 'Sign out');
   await text(p, 'Sign in to Vectr');
+  page = await open(390, 844);
+  await checkSetupDismissal(page);
   assert.deepEqual(errors, []);
   console.log('Desktop and mobile smoke test passed');
 } catch (err) {

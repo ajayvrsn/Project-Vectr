@@ -53,7 +53,31 @@
 .filter-row button { padding-inline: 11px; gap: 6px; border-radius: 7px; }
 .filter-row .select-shell { max-width: min(50%,220px); }
 .match-info { font-size: 14px; color: var(--muted); margin: 0 var(--board-gap) 12px; }
-.match-info button { text-decoration: underline; text-underline-offset: 3px; color: var(--accent); font-weight: 660; }
+.match-info button, .board-guide p button { text-decoration: underline; text-underline-offset: 3px; color: var(--accent); font-weight: 660; }
+.board-guide {
+  margin: 0 var(--board-gap) 14px; padding: 12px 16px; display: grid; gap: 5px 10px;
+  grid-template-columns: minmax(0,1fr) auto; align-items: center; font-size: 15px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.board-guide ol, .board-guide li { display: flex; align-items: center; gap: 10px; }
+.board-guide li { color: var(--muted); font-weight: 600; gap: 7px; }
+.board-guide li + li::before { content: ''; width: clamp(16px,3vw,64px); height: 1px; background: var(--strong-line); }
+.board-guide li span {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;
+  color: var(--muted); background: var(--wash); font-size: 13px; font-weight: 750;
+}
+.board-guide li[aria-current] { color: var(--ink); font-weight: 750; }
+.board-guide li[aria-current] span { color: var(--surface); background: var(--accent); }
+.board-guide li span:has(svg) { color: var(--accent); background: var(--highlight); }
+.board-guide p { grid-column: 1 / -1; color: var(--muted); }
+.board-guide p strong { color: var(--ink); }
+@media(max-width: 640px) {
+  .board-guide { padding: 8px 12px 12px; gap: 1px; font-size: 14px; }
+  .board-guide li:not([aria-current]), .board-guide li + li::before { display: none; }
+  .board-guide li[aria-current] span { display: flex; align-items: center; width: auto; padding-inline: 9px; border-radius: 14px; }
+  .board-guide li[aria-current] span::after { content: ' / 3'; white-space: pre; }
+  .board-guide p button { min-height: 0; }
+}
 
 .work-area {
   display: flex; gap: clamp(8px,.7vw,16px); flex: 1; min-height: 285px;

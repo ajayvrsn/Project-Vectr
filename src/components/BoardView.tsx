@@ -13,6 +13,8 @@ interface BoardViewProps {
   issues: Issue[];
   projectIssues: Issue[];
   searching: boolean;
+  clearSearch: () => void;
+  dismissSetup?: () => void;
   users: User[];
   epics: Epic[];
   sprints: Sprint[];
@@ -37,7 +39,7 @@ export function renderPriorityIcon(priority: IssuePriority) {
   return <Icon aria-label={priority + ' priority'} className={'priority-' + rank} size={17} strokeWidth={2.7}/>;
 }
 
-export function BoardView({ issues, projectIssues, project, searching, users, epics, sprints, sprint, setSprint, currentUser,
+export function BoardView({ issues, projectIssues, project, searching, clearSearch, dismissSetup, users, epics, sprints, sprint, setSprint, currentUser,
   onSelectIssue, onUpdateIssueStatus, onOpenCreateIssue, showBacklog }: BoardViewProps) {
   const [mode, setMode] = useState(() => readPreference('vectr_view') === 'list' ? 'list' : 'board');
   const [assignee, setAssignee] = useState('');
@@ -60,6 +62,9 @@ export function BoardView({ issues, projectIssues, project, searching, users, ep
   const filtered = filterCount > 0;
   const pending = matches.filter(i => i.status === 'BACKLOG').length;
   const empty = !matches.some(i => i.status !== 'BACKLOG');
+  const scoped = searching || filtered || !!sprint;
+  const guide = dismissSetup && !scoped;
+  const setupStep = projectIssues.length ? 2 : 1;
 
   useEffect(() => {
     if (!menu) return;
@@ -130,11 +135,12 @@ export function BoardView({ issues, projectIssues, project, searching, users, ep
   }}>
     <div className="panorama">
       <h1 title={project.name}>{project.name}</h1>
-      <p>{done} of {total.length} issues done</p>
-      <div className="project-progress" role="progressbar" aria-label="Issues completed" aria-valuemin={0}
-        aria-valuemax={total.length || 1} aria-valuenow={done}>
-        <div style={{ width: (total.length ? 100 * done / total.length : 0) + '%' }}/>
-      </div>
+      <p>{total.length ? done + ' of ' + total.length + ' issues done' :
+        sprint ? 'No issues in this view' : 'No issues yet'}</p>
+      {total.length > 0 && <div className="project-progress" role="progressbar" aria-label="Issues completed" aria-valuemin={0}
+        aria-valuemax={total.length} aria-valuenow={done}>
+        <div style={{ width: 100 * done / total.length + '%' }}/>
+      </div>}
     </div>
     <div className="board-tools">
       <div className="mode-switch" role="group" aria-label="View">
@@ -168,9 +174,27 @@ export function BoardView({ issues, projectIssues, project, searching, users, ep
       </div>
       <button onClick={() => { clearFilters(); setFilters(false); }}><X size={14}/>{filtered ? 'Clear filters' : 'Close'}</button>
     </div>}
-    {((empty && (searching || filtered || sprint)) || pending > 0) &&
+    {guide && <aside className="board-guide" aria-label="Project setup">
+      <ol aria-label="Setup steps">
+        {['Create a project', 'Add an issue', 'Move a card'].map((step, index) => {
+          return <li key={step} aria-current={setupStep === index ? 'step' : undefined}>
+            <span>{index < setupStep ? <Check size={15} aria-label="Completed"/> : index + 1}</span>{step}
+          </li>;
+        })}
+      </ol>
+      <button className="icon-btn" aria-label="Dismiss setup guide" title="Dismiss setup guide" onClick={dismissSetup}>
+        <X size={18}/>
+      </button>
+      <p>{!projectIssues.length ?
+        <>Start with a task or bug. <button onClick={onOpenCreateIssue}>Add your first issue</button></> :
+        empty ? <>Open an issue in the <button onClick={showBacklog}>backlog</button> and set its status to To do.</> :
+        <>Choose <strong>In progress</strong> from the status menu on a card, or drag it to the next column.</>}</p>
+    </aside>}
+    {((empty && scoped) || (pending > 0 && !guide)) &&
       <p className="match-info" role="status">
-        {empty && 'No matching cards on the board. '}
+        {empty && scoped && <>No matching cards on the board. <button onClick={() => {
+          clearSearch(); clearFilters(); setFilters(false); setSprint('');
+        }}>Reset search and filters</button> </>}
         {pending > 0 && <button onClick={showBacklog}>See {pending} in the backlog</button>}
       </p>}
     <div className={'work-area ' + mode} ref={area}>

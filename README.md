@@ -37,6 +37,8 @@ View full size · [Light board](docs/images/board.png) · [Dark board](docs/imag
 
 ## First project
 
+When you create a project in an empty account, the board walks you through adding an issue and moving it to **In progress**. Choose **Dismiss setup guide** to hide it earlier. The guide remembers your progress in this browser and skips projects you join by invitation.
+
 1. Choose **Create project**. The project key becomes the prefix of each issue number.
 2. Choose **Add issue** on Board. A new issue starts in To do. If you selected an open sprint, **Add issue** uses that sprint. Otherwise the default is the active sprint, if any. You can change the destination to **Backlog** or **To do (no sprint)**.
 3. Open **Members** to create a link. Share it directly with the intended person. The first new member to redeem it gets edit access. The link expires after 24 hours. Generating a new link or removing a member cancels the previous open invitation. A link to `127.0.0.1` works only on the same computer. Test with a private browser window or a second browser profile.
