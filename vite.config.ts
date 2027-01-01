@@ -3,9 +3,23 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const demo = mode === 'demo';
   return {
-    plugins: [react(), tailwindcss()],
+    // The public demo is a standalone bundle that can live under a project URL.
+    ...(demo && {
+      base: './',
+      publicDir: false,
+      envDir: false,
+      build: { outDir: 'dist-demo' }
+    }),
+    plugins: [react(), tailwindcss(), demo && {
+      name: 'demo-page',
+      transformIndexHtml(html) {
+        return html.replace('<title>Vectr · Project workspace</title>',
+          '<title>Vectr · Interactive demo</title>\n    <meta name="description" content="Try Vectr with sample projects. Move cards, plan a sprint and explore reports without signing up.">');
+      }
+    }],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

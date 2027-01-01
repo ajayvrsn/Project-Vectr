@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { Issue, IssueStatus, IssueType, IssuePriority, Project, User, Epic, Sprint } from '../types';
 import { columns, priorityRank } from '../workflow';
+import { readPreference, savePreference } from '../environment';
 import { Avatar } from './Avatar';
 
 interface BoardViewProps {
@@ -38,7 +39,7 @@ export function renderPriorityIcon(priority: IssuePriority) {
 
 export function BoardView({ issues, projectIssues, project, searching, users, epics, sprints, sprint, setSprint, currentUser,
   onSelectIssue, onUpdateIssueStatus, onOpenCreateIssue, showBacklog }: BoardViewProps) {
-  const [mode, setMode] = useState(() => localStorage.getItem('vectr_view') === 'list' ? 'list' : 'board');
+  const [mode, setMode] = useState(() => readPreference('vectr_view') === 'list' ? 'list' : 'board');
   const [assignee, setAssignee] = useState('');
   const [bugs, setBugs] = useState(false);
   const [high, setHigh] = useState(false);
@@ -76,7 +77,7 @@ export function BoardView({ issues, projectIssues, project, searching, users, ep
 
   function changeMode(next: string) {
     setMode(next);
-    localStorage.setItem('vectr_view', next);
+    savePreference('vectr_view', next);
   }
   function clearFilters() { setAssignee(''); setBugs(false); setHigh(false); }
   function endDrag() { setDragging(''); setTarget(''); }

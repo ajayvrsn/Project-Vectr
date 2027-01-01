@@ -11,7 +11,7 @@ interface HeaderProps {
   user: Account;
   createIssue: () => void;
   createProject: () => void;
-  logout: () => void;
+  logout?: () => void;
   query: string;
   search: (q: string) => void;
   dark: boolean;
@@ -71,7 +71,8 @@ export function Header({ project, projects, select, user, createIssue, createPro
         {profile && <div className="panel absolute right-0 z-20 mt-2 w-60 p-4 text-sm shadow-xl">
           <strong className="block truncate">{user.name}</strong><p className="truncate text-[var(--muted)]">{user.email}</p>
           {user.emailVerified && <p className="mt-2 text-xs font-bold text-[var(--accent)]">Email verified</p>}
-          <button className="secondary mt-4 w-full" onClick={logout}><LogOut size={15}/> Sign out</button>
+          {logout ? <button className="secondary mt-4 w-full" onClick={logout}><LogOut size={15}/> Sign out</button>
+            : <p className="mt-2 text-[var(--muted)]">You’re exploring Vectr as a sample teammate. Your edits stay in this tab.</p>}
         </div>}
       </div>
     </div>

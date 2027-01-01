@@ -31,6 +31,9 @@ jobs:
       - name: Build Application
         run: npm run build
 
+      - name: Build the standalone demo
+        run: npm run build:demo
+
   docker-build:
     needs: lint-and-test
     runs-on: ubuntu-latest

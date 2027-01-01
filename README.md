@@ -2,7 +2,9 @@
 
 **Self-hosted issue tracking for solo projects and small teams.** Plan sprints on a Kanban board, see your assignments across projects and keep your data in SQLite.
 
-[Run locally](#run-locally) · [Docker](#docker) · [Screenshots](#screenshots) · [MIT](LICENSE)
+**[Try the live demo](https://ajayvrsn.github.io/Project-Vectr/)** · [Run locally](#run-locally) · [Docker](#docker) · [Screenshots](#screenshots) · [MIT](LICENSE)
+
+No sign-up needed. Move **Fix offline map tiles** to **Done** in Trail Atlas, then open **Reports** to see the sprint totals change. Edits stay in your tab. Choose **Reset** to restore the sample projects.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
@@ -142,6 +144,19 @@ npm audit
 ```
 
 The browser tests start the compiled app with in-memory databases on ports 3198 and 3196. They cover open registration and a private beta with a temporary mail preview, using synthetic accounts and independent Chromium contexts. Screenshots go to `data/screens/`. No SMTP messages are sent. Run the browser tests after rebuilding.
+
+## Interactive demo
+
+Run `npm run demo` after `npm ci` to preview the demo locally. It opens the board as a sample teammate. The demo uses browser session storage and has no account, invitation, email or database connection. If the browser blocks storage, edits last until reload. Use sample data only.
+
+To test the static build with Chromium installed, run these commands from the project root.
+
+```sh
+npm run build:demo
+npm run test:demo
+```
+
+GitHub Pages serves a separate copy from the root of `gh-pages`. To refresh it, publish the tested `index.html` and `assets/` from `dist-demo/` alongside an empty `.nojekyll` file on that branch. Merging into `main` leaves the public demo unchanged. Verify the deployed copy with `npm run test:demo -- https://ajayvrsn.github.io/Project-Vectr/`.
 
 ## Docker
 
