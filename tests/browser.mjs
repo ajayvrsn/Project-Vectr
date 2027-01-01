@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const origin = 'http://127.0.0.1:3198';
+const firstLink = origin + '/#issue=LAUN-101';
 const server = spawn(process.execPath, ['dist/server.cjs'], {
   windowsHide: true,
   env: { ...process.env, VECTR_DB: ':memory:', PORT: '3198', HOST: '127.0.0.1', SECURE_COOKIES: 'false',
@@ -41,6 +42,11 @@ async function register(p, name) {
 
 async function checkSetupDismissal(p) {
   await register(p, 'Morgan');
+  await p.getByRole('alert').filter({ hasText: 'Issue unavailable' }).waitFor();
+  assert.equal(await p.getByRole('dialog').count(), 0);
+  assert.equal(await p.getByText('Review the mobile release').count(), 0);
+  assert.equal(p.url(), origin + '/');
+  await click(p, 'Dismiss');
   await text(p, 'Welcome to Vectr, Morgan');
   await click(p, 'Dark mode');
   await screenshot(p, 'phone-welcome');
@@ -67,6 +73,52 @@ async function checkSetupDismissal(p) {
   await button(p, 'See 1 in the backlog').waitFor();
   assert.equal(await p.locator('.board-guide').count(), 0);
   await p.close();
+}
+
+async function checkIssueHistory(p) {
+  const drawer = p.getByRole('dialog', { name: 'LAUN-101' });
+  await drawer.waitFor();
+  assert.equal(p.url(), firstLink);
+  // Capture the clipboard write without changing the machine's clipboard.
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async url => { window.copied = url; } }
+  }));
+  await click(p, 'Copy issue link');
+  await text(p, 'Copied');
+  assert.equal(await p.evaluate(() => window.copied), firstLink);
+  await p.goBack();
+  await drawer.waitFor({ state: 'detached' });
+  assert.equal(p.url(), origin + '/');
+  await p.goForward();
+  await drawer.waitFor();
+  await screenshot(p, 'issue-link');
+}
+
+async function checkSignedOutLink(p) {
+  await p.goto(firstLink);
+  await text(p, 'Sign in to Vectr');
+  assert.equal(await p.getByText('Review the mobile release').count(), 0);
+  await p.locator('[name=email]').fill('Taylor@example.org');
+  await p.locator('[name=password]').fill('example-password');
+  const [login] = await Promise.all([
+    p.waitForResponse(origin + '/api/v1/auth/login', { timeout: 30000 }),
+    p.locator('button[type=submit]').click()
+  ]);
+  assert.equal(login.status(), 200);
+  const drawer = p.getByRole('dialog', { name: 'LAUN-101' });
+  await text(drawer, 'Ready for a second look');
+  assert.equal(await p.getByLabel('Switch project').locator('option:checked').innerText(), 'Launch planning');
+  await p.reload();
+  await text(drawer, 'Ready for a second look');
+  await click(p, 'Close issue');
+  await drawer.waitFor({ state: 'detached' });
+  assert.equal(p.url(), origin + '/');
+  await p.goto(origin + '/#issue=LAUN-9999');
+  await p.getByRole('alert').filter({ hasText: 'Issue unavailable' }).waitFor();
+  assert.equal(await p.getByRole('dialog').count(), 0);
+  await click(p, 'Dismiss');
+  await click(p, 'Review the mobile release');
+  await click(p, 'Close issue');
 }
 
 async function checkMyWork(p) {
@@ -127,6 +179,7 @@ async function checkMyWork(p) {
   await p.getByText(bug.summary, { exact: true }).click();
   const dialog = p.getByRole('dialog');
   await dialog.waitFor();
+  assert.equal(p.url(), origin + '/#issue=' + bug.key);
   assert.ok((await dialog.getByLabel('Sprint', { exact: true }).innerText()).includes('Sprint 1'));
   const assignee = dialog.getByLabel('Assignee', { exact: true });
   await assignee.selectOption({ label: 'River' });
@@ -204,6 +257,7 @@ try {
   await stage('SELECTED').locator('[data-card]').waitFor();
   await p.reload();
   await click(p, 'Review the mobile release');
+  await checkIssueHistory(p);
   assert.equal(await p.locator('.board-guide').count(), 0);
   await p.getByLabel('Comment', { exact: true }).fill('Ready for a second look');
   await click(p, 'Save Comment');
@@ -249,6 +303,14 @@ try {
   await click(phone, 'Review the mobile release');
   await text(phone, 'Ready for a second look');
   await screenshot(phone, 'phone-detail');
+  await phone.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async () => { throw new Error('Permission denied'); } }
+  }));
+  await click(phone, 'Copy issue link');
+  const manual = phone.getByLabel('Copy this link for project members');
+  assert.equal(await manual.inputValue(), firstLink);
+  assert.ok(await manual.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length));
+  await screenshot(phone, 'phone-issue-link');
   await phone.getByLabel('Assignee', { exact: true }).selectOption({ label: 'River' });
   await click(phone, 'Close issue');
   await phone.getByLabel('Status for LAUN-101').selectOption('DONE');
@@ -275,6 +337,7 @@ try {
   await screenshot(p, 'board');
   await click(p, 'Review the mobile release');
   await click(p, 'Duplicate issue');
+  assert.equal(p.url(), origin + '/');
   await p.locator('dialog button[type=submit]').click();
   await text(p, 'Copy of Review the mobile release');
   const exportPromise = p.waitForEvent('download');
@@ -305,7 +368,8 @@ try {
   await click(p, 'Account menu');
   await click(p, 'Sign out');
   await text(p, 'Sign in to Vectr');
-  page = await open(390, 844);
+  await checkSignedOutLink(p);
+  page = await open(390, 844, firstLink);
   await checkSetupDismissal(page);
   assert.deepEqual(errors, []);
   console.log('Desktop and mobile smoke test passed');

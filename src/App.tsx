@@ -5,6 +5,7 @@ import { isDemo, readPreference, savePreference } from './environment';
 import { demoUser } from './demo/identity';
 import { DemoBar } from './components/DemoBar';
 import { searchIssues } from './issueSearch';
+import { clearIssueLink, issueUrl, linkedIssue } from './issueLinks';
 import { projectStats } from './stats';
 import { Header } from './components/Header';
 import { Sidebar, type View } from './components/Sidebar';
@@ -116,6 +117,7 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
   const [source, setSource] = useState<Issue>();
   const [sprintFilter, setBoardSprint] = useState<string>();
   const [detail, setDetail] = useState<Detail>();
+  const [pendingHash, setPendingHash] = useState(() => isDemo ? null : location.hash);
   const [otherProject, setOtherProject] = useState<{ project: Project; data: Workspace }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -132,6 +134,7 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
   }
 
   function close() {
+    if (!isDemo && detail && linkedIssue(location.hash) === detail.issue.key) clearIssueLink();
     setDetail(undefined);
     setOtherProject(undefined);
     setSource(undefined);
@@ -160,11 +163,14 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
     else setError(err.message);
   }
   async function loadProjects() {
+    // A late startup response must not reset navigation to a linked issue.
+    const page = navigation.current;
     try {
       const result = await api<{ projects: Project[] }>('/projects');
+      if (page !== navigation.current) return;
       setProjects(result.projects);
       select(result.projects.find(p => p.id === readPreference(projectKey)) || result.projects[0]);
-    } catch (err) { failure(err); }
+    } catch (err) { if (page === navigation.current) failure(err); }
   }
   async function refresh() {
     if (!project) return;
@@ -192,6 +198,45 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
     desktop.addEventListener('change', resize);
     return () => desktop.removeEventListener('change', resize);
   }, []);
+  useEffect(() => {
+    if (isDemo) return;
+    const changed = () => setPendingHash(location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+
+  // Handle a pasted link after sign-in, plus browser Back and Forward. Wait for
+  // pending edits to finish before replacing the active drawer.
+  useEffect(() => {
+    if (pendingHash === null || !projects || busy || modal || isDemo) return;
+    setPendingHash(null);
+    if (pendingHash !== location.hash) return;
+    const key = linkedIssue(pendingHash);
+    if (detail && key !== detail.issue.key) close();
+    if (key === null || invite || key === detail?.issue.key) return;
+    const page = navigation.current;
+    const current = () => page === navigation.current && location.hash === pendingHash;
+    perform(async () => {
+      const unavailable = () => {
+        clearIssueLink();
+        throw new Error('Issue unavailable. Check the link or ask the project owner for access.');
+      };
+      if (!key) return unavailable();
+      let result: Detail;
+      try {
+        result = await api<Detail>('/issues/' + key);
+      } catch (err) {
+        if (!current()) return;
+        if (err.status === 404) return unavailable();
+        throw err;
+      }
+      if (!current()) return;
+      const owner = projects.find(p => p.id === result.issue.projectId);
+      if (!owner) return unavailable();
+      if (owner.id !== project?.id) select(owner);
+      setDetail(result);
+    });
+  }, [pendingHash, projects, busy, modal, invite]);
   useEffect(() => {
     if (!project) return;
     refresh();
@@ -221,14 +266,16 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
   async function selectIssue(issue: Issue) {
     await perform(async () => {
       const page = navigation.current;
+      const hash = location.hash;
       const owner = projects.find(p => p.id === issue.projectId);
       if (!owner) throw new Error('This project is no longer available.');
       const [result, workspace] = await Promise.all([
         api<Detail>('/issues/' + issue.id),
         owner.id !== project.id ? api<Workspace>('/workspace?projectId=' + owner.id) : undefined
       ]);
-      if (page !== navigation.current) return;
+      if (page !== navigation.current || hash !== location.hash) return;
       if (workspace) setOtherProject({ project: owner, data: workspace });
+      if (!isDemo) history.pushState({ issue: true }, '', issueUrl(result.issue.key));
       setDetail(result);
     });
   }
@@ -381,9 +428,12 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
         </div>
       </form>
     </Dialog>}
-    {detail && editor && <IssueDetailModal {...detail} users={editor.users} epics={editor.epics}
+    {detail && editor && <IssueDetailModal key={detail.issue.id} {...detail} users={editor.users} epics={editor.epics}
       sprints={editor.sprints} busy={busy} error={message} currentUser={user}
-      onClose={close} onUpdateIssue={update}
+      onClose={() => {
+        if (!isDemo && history.state?.issue) history.back();
+        else close();
+      }} onUpdateIssue={update}
       onAddComment={(id, content) => perform(async () => {
         const { comment } = await api<{comment: Comment}>('/issues/' + id + '/comments', { content });
         setDetail(prev => ({ ...prev, comments: [...prev.comments, comment] }));
@@ -392,7 +442,10 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
         const { attachment } = await api<{attachment: Attachment}>('/issues/' + id + '/attachments', { url });
         setDetail(prev => ({ ...prev, attachments: [...prev.attachments, attachment] }));
       })}
-      onDuplicate={() => { setDetail(undefined); setMessage(''); setSource(detail.issue); openIssue(); }}
+      onDuplicate={() => {
+        if (!isDemo) clearIssueLink();
+        setDetail(undefined); setMessage(''); setSource(detail.issue); openIssue();
+      }}
       onDeleteIssue={id => perform(async () => {
         await api('/issues/' + id, {}, 'DELETE');
         generation.current++;
