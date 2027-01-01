@@ -4,19 +4,20 @@ import { test, type TestContext } from 'node:test';
 import express from 'express';
 import { openDatabase } from '../server/db';
 import { createApi } from '../server/api';
+import { configureRegistration } from '../server/auth';
 import { configureMail, type AccountMail, type MailMessage } from '../server/mail';
 
 const credentials = { name: 'Avery', email: 'avery@example.org', password: 'original password' };
 const replacement = 'new and different password';
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, betaEmails?: ReadonlySet<string>) {
   const db = openDatabase(':memory:');
   const messages: MailMessage[] = [];
   const mail: AccountMail = {
     mode: 'smtp', origin: 'https://vectr.example.org',
     async send(message) { messages.push(message); }
   };
-  const server = express().use(express.json()).use(createApi(db, mail)).listen(0, '127.0.0.1');
+  const server = express().use(express.json()).use(createApi(db, mail, betaEmails)).listen(0, '127.0.0.1');
   t.after(() => { server.close(); db.close(); });
   await once(server, 'listening');
   const address = server.address();
@@ -39,10 +40,68 @@ async function setup(t: TestContext) {
   }
   const owner = await request('/auth/register', credentials);
   assert.equal(owner.status, 201);
+  assert.equal(owner.body.privateBeta, !!betaEmails);
   assert.equal(owner.body.user.emailVerified, false);
   assert.equal(messages[0].to, credentials.email);
   return { db, request, messages, token, owner, mail };
 }
+
+test('registration defaults to open and rejects incomplete or inconsistent beta settings', t => {
+  assert.equal(configureRegistration({}), undefined);
+  assert.equal(configureRegistration({ REGISTRATION_MODE: 'open', BETA_EMAILS: '' }), undefined);
+  assert.throws(() => configureRegistration({ REGISTRATION_MODE: 'betaa' }), /REGISTRATION_MODE/);
+  assert.throws(() => configureRegistration({ BETA_EMAILS: credentials.email }), /REGISTRATION_MODE/);
+  const beta = { REGISTRATION_MODE: 'beta' };
+  for (const list of [undefined, '  ', 'bad', '*@example.org', credentials.email + ',', credentials.email + ',bad']) {
+    assert.throws(() => configureRegistration({ ...beta, BETA_EMAILS: list }), (err: Error) =>
+      err.message.includes('BETA_EMAILS') && !err.message.includes(credentials.email));
+  }
+  const emails = configureRegistration({ ...beta, BETA_EMAILS: ' Avery@Example.org, avery@example.org ' });
+  assert.deepEqual([...emails], [credentials.email]);
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  assert.throws(() => createApi(db, undefined, emails), /MAIL_MODE/);
+});
+
+test('private beta limits new accounts to exact email matches, even with a project invite', async t => {
+  const emails = configureRegistration({ REGISTRATION_MODE: 'beta', BETA_EMAILS: 'avery@example.org, River@Example.org' });
+  const { db, request, messages, token, owner } = await setup(t, emails);
+  assert.deepEqual((await request('/auth/session')).body, { user: null, privateBeta: true, mailMode: 'smtp' });
+  await request('/auth/verify-email', { token: token('verify') }, owner.cookie);
+  const { body: { project } } = await request('/projects', { name: 'Pilot', key: 'PILOT' }, owner.cookie);
+  const invite = await request('/projects/' + project.id + '/invite', {}, owner.cookie);
+  for (const email of ['other@example.org', 'river+other@example.org', 'river@example.org.test']) {
+    const blocked = await request('/auth/register', { ...credentials, email, token: invite.body.token, privateBeta: false });
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.cookie, undefined);
+    assert.match(blocked.body.error, /approved beta email/);
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM users').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n, 1);
+  assert.equal(messages.length, 1);
+  const guest = await request('/auth/register', { ...credentials, email: ' RIVER@example.org ' });
+  assert.equal(guest.status, 201);
+  assert.equal(messages[1].to, 'river@example.org');
+  assert.equal((await request('/join', { token: invite.body.token }, guest.cookie)).status, 403);
+  await request('/auth/verify-email', { token: token('verify') }, guest.cookie);
+  assert.equal((await request('/join', { token: invite.body.token }, guest.cookie)).status, 200);
+});
+
+test('existing users outside the beta list can verify, sign in and recover their account', async t => {
+  const emails = new Set([credentials.email, 'river@example.org']);
+  const { request, token, owner } = await setup(t, emails);
+  emails.delete(credentials.email);
+  assert.equal((await request('/auth/register', credentials)).status, 403);
+  assert.equal((await request('/auth/verify-email', { token: token('verify') }, owner.cookie)).status, 200);
+  assert.equal((await request('/projects', undefined, owner.cookie)).status, 200);
+  assert.equal((await request('/auth/login', credentials)).status, 200);
+  await request('/auth/forgot-password', { email: credentials.email });
+  const reset = await request('/auth/reset-password', { token: token('reset'), password: replacement });
+  assert.equal(reset.status, 200);
+  const login = await request('/auth/login', { ...credentials, password: replacement });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.privateBeta, true);
+});
 
 test('email verification is account-bound, revocable and required by workspace APIs', async t => {
   const { request, db, messages, token, owner } = await setup(t);

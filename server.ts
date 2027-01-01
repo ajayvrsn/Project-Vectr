@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { createApi } from './server/api.js';
+import { configureRegistration } from './server/auth.js';
 import { openDatabase } from './server/db.js';
 import { configureMail } from './server/mail.js';
 
@@ -9,6 +10,7 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
+  const betaEmails = configureRegistration();
   const mail = configureMail(host, port, process.argv.includes('--preview-mail')
     ? { ...process.env, MAIL_MODE: 'preview' } : process.env);
   // Locally accessible preview emails cannot establish ownership of a real inbox.
@@ -25,7 +27,7 @@ async function startServer() {
     db.prepare('SELECT 1').get();
     res.json({ status: 'ok', service: 'Vectr', timestamp: new Date().toISOString() });
   });
-  app.use('/api/v1', express.json({ limit: '128kb', inflate: false }), createApi(db, mail));
+  app.use('/api/v1', express.json({ limit: '128kb', inflate: false }), createApi(db, mail, betaEmails));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown API route.' }));
   const errors: express.ErrorRequestHandler = (error, _req, res, _next) => {
     const status = [400, 413, 415].includes(error.status) ? error.status : 500;

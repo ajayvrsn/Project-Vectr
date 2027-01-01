@@ -16,11 +16,11 @@ const password = 'a local test password';
 const errors = [];
 let server;
 let browser;
-async function link(kind) {
+async function link(kind, recipient = address) {
   for (let i = 0; i < 60; i++) {
     for (const file of readdirSync(inbox)) {
       const lines = readFileSync(join(inbox, file), 'utf8').split('\n');
-      if (!lines.includes('To: ' + address)) continue;
+      if (!lines.includes('To: ' + recipient)) continue;
       const url = lines.find(line => line.startsWith(origin + '/#' + kind + '='));
       if (url) return url;
     }
@@ -29,9 +29,10 @@ async function link(kind) {
   throw Error('No ' + kind + ' email in preview inbox');
 }
 async function open(width, height, url = origin) {
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 500 });
-  page.setDefaultTimeout(15000);
-  page.on('pageerror', e => errors.push(e.message));
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 500 });
+  context.setDefaultTimeout(15000);
+  context.on('page', page => page.on('pageerror', e => errors.push(e.message)));
+  const page = await context.newPage();
   await page.goto(url);
   return page;
 }
@@ -54,12 +55,14 @@ try {
   server = spawn(process.execPath, [resolve('dist/server.cjs')], {
     cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, NODE_ENV: 'test', MAIL_MODE: 'preview', VECTR_DB: ':memory:',
+      REGISTRATION_MODE: 'beta', BETA_EMAILS: 'pilot@example.org, AVERY@example.org',
       HOST: '127.0.0.1', PORT: '3196', SECURE_COOKIES: 'false' }
   });
   await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => { throw Error('Preview server failed'); })]);
   browser = await chromium.launch();
   const desktop = await open(1440, 900);
   await heading(desktop, 'Sign in to Vectr');
+  await desktop.getByText('Private beta', { exact: true }).waitFor();
   await screenshot(desktop, 'sign-in');
   await click(desktop, 'Create account');
   await desktop.locator('[name=name]').fill('Avery');
@@ -82,9 +85,40 @@ try {
   await desktop.evaluate(() => window.dispatchEvent(new Event('focus')));
   await heading(desktop, 'Create your first project');
 
+  await click(desktop, 'Create project');
+  await desktop.getByLabel('Project name').fill('Pilot team');
+  await desktop.locator('dialog button[type=submit]').click();
+  await click(desktop, 'Members');
+  await desktop.getByText(/New users need beta approval/).waitFor();
+  await click(desktop, 'Create invite link');
+  const invite = await open(360, 800, await desktop.getByLabel('Invite link').inputValue());
+  const before = readdirSync(inbox);
+  await invite.getByText(/New accounts need beta approval/).waitFor();
+  await click(invite, 'Create account');
+  await invite.locator('[name=name]').fill('Sam');
+  await invite.locator('[name=email]').fill('sam@example.org');
+  await invite.locator('[name=password]').fill(password);
+  await click(invite, 'Create account');
+  await invite.getByRole('alert').getByText(/approved beta email/).waitFor();
+  assert.equal(await invite.locator('[name=name]').inputValue(), 'Sam');
+  assert.deepEqual(readdirSync(inbox), before);
+  await screenshot(invite, 'beta-denied');
+  await invite.locator('[name=email]').fill('pilot@example.org');
+  await click(invite, 'Create account');
+  await invite.getByText(/reopen your invitation/).waitFor();
+  const confirmation = await invite.context().newPage();
+  await confirmation.goto(await link('verify', 'pilot@example.org'));
+  await click(confirmation, 'Verify email');
+  await heading(confirmation, 'Create your first project');
+  await confirmation.close();
+  await invite.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await click(invite, 'Join project');
+  await heading(invite, 'Pilot team');
+
   await click(phone, 'Account menu');
   await phone.getByText('Email verified').waitFor();
   await click(phone, 'Sign out');
+  await phone.getByText('Private beta', { exact: true }).waitFor();
   await click(phone, 'Forgot password?');
   await phone.locator('[name=email]').fill(address);
   await screenshot(phone, 'forgot');
@@ -107,9 +141,9 @@ try {
   await heading(desktop, 'Sign in to Vectr');
   await click(phone, 'Sign in');
   await signIn(phone, next);
-  await heading(phone, 'Create your first project');
+  await heading(phone, 'Pilot team');
   assert.deepEqual(errors, []);
-  console.log('Account verification and password recovery passed in desktop and phone contexts');
+  console.log('Private beta signup, verification and recovery passed in desktop and phone contexts');
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Moon, Sun } from 'lucide-react';
 import { VectrLogo } from './VectrLogo';
 import { PrintGallery } from './PrintGallery';
 import type { Account, MailMode } from '../types';
 import { api } from '../api';
 
-export type Session = { user: Account | null; mailMode: MailMode };
+export type Session = { user: Account | null; mailMode: MailMode; privateBeta: boolean };
 export type AccountLink = { kind: 'reset' | 'verify'; token: string };
 
 interface AuthPageProps {
@@ -56,7 +56,7 @@ function PasswordField({ login, confirm = false, forgot }: {
 
 export function AuthPage({ session, link, dismissLink, onSession, signedOut, isDarkMode,
   onToggleDarkMode, invited, message }: AuthPageProps) {
-  const { user, mailMode } = session;
+  const { user, mailMode, privateBeta } = session;
   const [step, setStep] = useState<Step>(() => {
     if (link?.kind === 'reset') return 'reset';
     if (user) return link ? 'verify' : 'waiting';
@@ -64,6 +64,8 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
   });
   const [email, setEmail] = useState(user?.email || '');
   const [error, setError] = useState(message || '');
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) alert.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const login = step === 'login';
@@ -71,8 +73,10 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
   const verifying = step === 'waiting' || step === 'verify';
   const descriptions: Record<Step, string> = {
     login: link?.kind === 'verify' ? 'Sign in with the account that received the verification link.' :
+      invited && privateBeta ? 'Sign in to join the project. New accounts need beta approval.' :
       invited ? 'Sign in or create an account to join the project.' : 'Pick up where your team left off.',
-    register: invited ? 'Create an account to accept your invitation.' : 'Your projects stay private until you invite someone.',
+    register: privateBeta ? 'Use the email address approved for the beta. We’ll send you a verification link.' :
+      invited ? 'Create an account to accept your invitation.' : 'Your projects stay private until you invite someone.',
     forgot: 'Enter your account email to request a password reset link.',
     sent: 'If an account exists for ' + email + ', you’ll receive a link that works once for 30 minutes.',
     reset: 'Use at least 12 characters. Changing your password signs you out on every device.',
@@ -105,7 +109,7 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
 
   async function resend() {
     const { user: updated } = await api<{user: Account}>('/auth/resend-verification', {});
-    if (updated.emailVerified) onSession({ user: updated, mailMode });
+    if (updated.emailVerified) onSession({ ...session, user: updated });
     if (link) dismissLink();
     else if (!updated.emailVerified) setNotice('A fresh link is on its way. Use the most recent email.');
   }
@@ -133,7 +137,7 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
           break;
         case 'verify': {
           const result = await api<{user: Account}>('/auth/verify-email', { token: link.token });
-          onSession({ user: result.user, mailMode });
+          onSession({ ...session, user: result.user });
           dismissLink();
           break;
         }
@@ -154,11 +158,17 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
     </header>
     <main>
       <div className={'entry' + (login ? '' : ' account-step')}>
+        {privateBeta && (login || register) && <span className="beta-label">
+          <LockKeyhole size={15} aria-hidden="true"/>Private beta
+        </span>}
         <h1>{headings[step]}</h1>
         <p aria-live="polite">{descriptions[step]}</p>
         <form onSubmit={submit} key={step}>
-          {error && <p role="alert" className="notice">{error}</p>}
+          {error && <p ref={alert} role="alert" className="notice">{error}</p>}
           {notice && <p role="status" className="account-note">{notice}</p>}
+          {invited && step === 'waiting' && <p className="account-note">
+            After verification, return to this tab or reopen your invitation to join the project.
+          </p>}
           {mailMode === 'preview' && (step === 'waiting' || step === 'sent') &&
             <p className="account-note">Local preview only. Open the newest file in <code>data/mail-preview/</code> on this computer.</p>}
           {register && <label>Name
@@ -177,7 +187,7 @@ export function AuthPage({ session, link, dismissLink, onSession, signedOut, isD
         </form>
         <footer>
           {(login || register) && !link && <>
-            {register ? 'Already have an account?' : 'New to Vectr?'}{' '}
+            {register ? 'Already have an account?' : privateBeta ? 'Approved for the beta?' : 'New to Vectr?'}{' '}
             <button disabled={loading} onClick={() => go(register ? 'login' : 'register')}>
               {register ? 'Sign in' : 'Create account'}
             </button>

@@ -54,6 +54,25 @@ Copy `.env.example` to `.env` only if changing defaults. The server reads enviro
 | `VECTR_DB` | `data/vectr.sqlite` | SQLite file on a persistent writable local disk, outside public assets |
 | `SECURE_COOKIES` | `false` | Set to `true` behind HTTPS |
 | `MAIL_MODE` | `off` | Use `preview` for local testing or `smtp` for a hosted workspace |
+| `REGISTRATION_MODE` | `open` | Set to `beta` to limit new accounts to approved email addresses |
+| `BETA_EMAILS` | Empty | Comma-separated addresses approved for beta registration |
+
+## Private beta
+
+The server operator manages signups. Configure [hosted email delivery](#enable-delivery-on-a-hosted-site) first. Then add both settings to the host's secret manager or an untracked `.env` file. Replace the examples with your testers’ email addresses.
+
+```dotenv
+REGISTRATION_MODE=beta
+BETA_EMAILS=avery@example.org,river@example.org
+```
+
+Restart the server after changing the list. With Docker Compose, run `docker compose up --build -d`. Confirm that **Private beta** appears on the sign-in page.
+
+- Approval applies to new accounts. Vectr trims spaces and ignores case. Each address, including a plus alias, must match a complete entry. Beta mode requires a valid, nonempty list and email verification.
+- A project invite still requires an account. Approving an email grants no project membership. Send a separate invitation from **Members**.
+- Removing an address preserves the existing account, sessions and password recovery. To remove project access, use **Members**. To reopen signups, set `REGISTRATION_MODE=open`, clear `BETA_EMAILS` and restart.
+
+For a local test, use the sample settings above with `npm run dev:mail` and follow the [preview instructions](#test-locally-without-delivering-email). Try an unlisted address first. Then register as `avery@example.org` and open the verification link from the preview inbox. Keep real tester addresses out of source control.
 
 ## Account recovery and email verification
 
@@ -98,7 +117,7 @@ npm run test:browser
 npm audit
 ```
 
-The browser tests start the compiled app with in-memory databases on ports 3198 and 3196. They cover the ordinary workspace and a separate temporary mail preview, using synthetic accounts and independent Chromium contexts. Screenshots go to `data/screens/`. No SMTP messages are sent. Run the browser tests after rebuilding.
+The browser tests start the compiled app with in-memory databases on ports 3198 and 3196. They cover open registration and a private beta with a temporary mail preview, using synthetic accounts and independent Chromium contexts. Screenshots go to `data/screens/`. No SMTP messages are sent. Run the browser tests after rebuilding.
 
 ## Docker
 
@@ -117,7 +136,7 @@ To restore, stop the server. Keep the current database and its sidecar files tog
 
 ## Rollout
 
-Start with a few personal projects, then one team on a single instance. For remote access, use a persistent disk, HTTPS and a restricted pilot URL. Registration is open to anyone who can reach the app. A private project limits who sees project data. It does not limit account creation.
+Start with a few personal projects, then one team on a single instance. For remote access, use a persistent disk, HTTPS and a restricted pilot URL. Registration defaults to open. Enable [private beta](#private-beta) before sharing the pilot URL to limit new accounts.
 
 Before a broader public release, enable and test SMTP delivery, configure per-client abuse controls at the hosting edge, schedule off-host backups, and check monitoring and restore procedures. The built-in throttle uses the connection address, so users behind a reverse proxy can share its limit. Load-test the expected workspace size before expanding. The current API loads the whole selected project and the deployment assumes one writable database. Shared hosting with an ephemeral disk will lose data on replacement.
 
