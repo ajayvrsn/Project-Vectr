@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChartNoAxesColumn, CodeXml, Columns3, Layers, List, ListChecks, Map, Plus, Users, X } from 'lucide-react';
 import type { Project } from '../types';
+import { isDemo } from '../environment';
 
 const links = [
   ['my-work', 'My Work', ListChecks],
@@ -20,7 +21,7 @@ export function Sidebar({ project, view, navigate, close, createProject }: {
       <button className="icon-btn" aria-label="Close navigation" onClick={close}><X size={18}/></button>
     </div>
     <nav aria-label="Project">
-      {links.map(([id, label, Icon]) => <React.Fragment key={id}>
+      {links.filter(([id]) => !isDemo || (id !== 'api-docs' && id !== 'architecture')).map(([id, label, Icon]) => <React.Fragment key={id}>
         {(id === 'my-work' || id === 'api-docs') && <h3>{id === 'my-work' ? 'Workspace' : 'Developer tools'}</h3>}
         <button aria-current={view === id ? 'page' : undefined} onClick={() => navigate(id)}>
           <Icon size={19}/>{label}

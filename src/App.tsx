@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { api } from './api';
+import { isDemo, readPreference, savePreference } from './environment';
+import { demoUser } from './demo/identity';
+import { DemoBar } from './components/DemoBar';
 import { searchIssues } from './issueSearch';
 import { projectStats } from './stats';
 import { Header } from './components/Header';
@@ -33,13 +36,7 @@ function accountLink(): AccountLink | undefined {
 }
 
 export default function App() {
-  const [dark, setDark] = useState(() => localStorage.getItem('vectr_theme') === 'dark');
-  const [session, setSession] = useState<Session>({ user: null, mailMode: 'off', privateBeta: false });
-  const { user, mailMode, privateBeta } = session;
-  const [link, setLink] = useState(accountLink);
-  const [checking, setChecking] = useState(true);
-  const [error, setError] = useState('');
-  const [invite, setInvite] = useState(invitation);
+  const [dark, setDark] = useState(() => readPreference('vectr_theme') === 'dark');
   const toggleTheme = () => setDark(!dark);
 
   useEffect(() => {
@@ -49,8 +46,20 @@ export default function App() {
     // Apply foreground and background together, including controls with hover transitions.
     root.getBoundingClientRect();
     root.classList.remove('switching-theme');
-    localStorage.setItem('vectr_theme', dark ? 'dark' : 'light');
+    savePreference('vectr_theme', dark ? 'dark' : 'light');
   }, [dark]);
+
+  if (isDemo) return <WorkspacePage user={demoUser} dark={dark} toggleTheme={toggleTheme}/>;
+  return <AccountApp dark={dark} toggleTheme={toggleTheme}/>;
+}
+
+function AccountApp({ dark, toggleTheme }: { dark: boolean; toggleTheme: () => void }) {
+  const [session, setSession] = useState<Session>({ user: null, mailMode: 'off', privateBeta: false });
+  const { user, mailMode, privateBeta } = session;
+  const [link, setLink] = useState(accountLink);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState('');
+  const [invite, setInvite] = useState(invitation);
   useEffect(() => {
     localStorage.removeItem('vectr_user');
     localStorage.removeItem('vectr_auth_token');
@@ -90,9 +99,9 @@ export default function App() {
     signedOut={signedOut}/>;
 }
 
-function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissInvite, signedOut }: {
-  user: Session['user']; privateBeta: boolean; dark: boolean; toggleTheme: () => void; invite: string | null;
-  dismissInvite: () => void; signedOut: (message?: string) => void;
+function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, dismissInvite, signedOut }: {
+  user: Session['user']; privateBeta?: boolean; dark: boolean; toggleTheme: () => void; invite?: string | null;
+  dismissInvite?: () => void; signedOut?: (message?: string) => void;
 }) {
   const [projects, setProjects] = useState<Project[]>();
   const [project, setProject] = useState<Project>();
@@ -105,7 +114,7 @@ function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissIn
   const [error, setError] = useState('');
   const [modal, setModal] = useState<'issue' | 'project' | 'sprint' | 'epic'>();
   const [source, setSource] = useState<Issue>();
-  const [boardSprint, setBoardSprint] = useState('');
+  const [sprintFilter, setBoardSprint] = useState<string>();
   const [detail, setDetail] = useState<Detail>();
   const [otherProject, setOtherProject] = useState<{ project: Project; data: Workspace }>();
   const [busy, setBusy] = useState(false);
@@ -132,22 +141,22 @@ function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissIn
   function select(next?: Project) {
     generation.current++;
     setProject(next);
-    setBoardSprint('');
-    if (next) localStorage.setItem(projectKey, next.id);
+    setBoardSprint(undefined);
+    if (next) savePreference(projectKey, next.id);
     setData(undefined);
     setError('');
     navigate('board');
     close();
   }
   function failure(err: Error & { status?: number }) {
-    if (err.status === 401) signedOut('Your session expired. Please sign in again.');
+    if (err.status === 401 && signedOut) signedOut('Your session expired. Please sign in again.');
     else setError(err.message);
   }
   async function loadProjects() {
     try {
       const result = await api<{ projects: Project[] }>('/projects');
       setProjects(result.projects);
-      select(result.projects.find(p => p.id === localStorage.getItem(projectKey)) || result.projects[0]);
+      select(result.projects.find(p => p.id === readPreference(projectKey)) || result.projects[0]);
     } catch (err) { failure(err); }
   }
   async function refresh() {
@@ -179,6 +188,7 @@ function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissIn
   useEffect(() => {
     if (!project) return;
     refresh();
+    if (isDemo) return;
     const poll = () => { if (!document.hidden) refresh(); };
     const timer = setInterval(poll, 30000);
     window.addEventListener('focus', poll);
@@ -234,22 +244,25 @@ function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissIn
     });
   }
   const { issues = [], sprints = [], users = [], epics = [] } = data || {};
+  const activeSprint = isDemo && sprints.find(s => s.status === 'ACTIVE');
+  const boardSprint = sprintFilter ?? (activeSprint ? activeSprint.id : '');
   const editorProject = otherProject?.project ?? project;
   const editor = otherProject?.data ?? data;
   const targetSprint = view !== 'board' ? undefined : boardSprint === 'none' ? 'board'
     : sprints.find(s => s.id === boardSprint && s.status !== 'CLOSED')?.id;
   useEffect(() => {
-    document.title = personal ? 'My Work | Vectr' : project ? project.name + ' | Vectr' : 'Vectr';
+    document.title = (personal ? 'My Work | Vectr' : project ? project.name + ' | Vectr' : 'Vectr') + (isDemo ? ' demo' : '');
     return () => { document.title = 'Vectr'; };
   }, [project, personal]);
   const visible = searchIssues(personal ? assigned ?? [] : issues, query, personal ? [user] : users, user.id);
   const searchable = personal || view === 'board' || view === 'backlog';
   const showError = error || (!modal && !detail && !invite && message);
   return <div className="workspace flex h-dvh flex-col overflow-hidden">
+    {isDemo && <DemoBar projectKey={projectKey}/>}
     <Header {...{ user, dark, toggleTheme, project, sidebar, query, search, searchable, select }}
       projects={projects || []} createIssue={openIssue} createProject={openProject}
       toggleSidebar={() => setSidebar(!sidebar)}
-      logout={async () => {
+      logout={isDemo ? undefined : async () => {
         try { await api('/auth/logout', {}); signedOut(); } catch (err) { failure(err); }
       }}/>
     {showError && <div role="alert" className="notice flex items-center justify-between gap-2">
@@ -287,13 +300,13 @@ function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissIn
             {view === 'epics' && <EpicsView {...{ epics, issues }} currentProject={project} onSelectIssue={selectIssue} onCreateEpic={() => setModal('epic')}/>}
             {view === 'analytics' && <AnalyticsView stats={projectStats(issues, sprints)} />}
             {view === 'members' && <MembersView {...{ project, user, users, refresh, privateBeta }} />}
-            {view === 'api-docs' && <SwaggerExplorer projectId={project.id}/>}
-            {view === 'architecture' && <ArchitectureHub/>}
+            {!isDemo && view === 'api-docs' && <SwaggerExplorer projectId={project.id}/>}
+            {!isDemo && view === 'architecture' && <ArchitectureHub/>}
           </>}
       </main>
     </div>
 
-    {invite && projects && !detail && !modal && <Dialog title="Project invitation" onClose={() => { dismissInvite(); close(); }} busy={busy}>
+    {!isDemo && invite && projects && !detail && !modal && <Dialog title="Project invitation" onClose={() => { dismissInvite(); close(); }} busy={busy}>
       <div className="panel w-full max-w-md space-y-4 p-6">
         <h2 className="text-lg font-bold">Join this project?</h2>
         <p className="text-sm">You’re signed in as {user.email}. Your name will be visible to project members.</p>

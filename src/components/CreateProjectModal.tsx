@@ -1,4 +1,5 @@
 import { Dialog } from './Dialog';
+import { isDemo } from '../environment';
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 
@@ -75,7 +76,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           <h2 className="font-display text-2xl font-bold tracking-tight">Create project</h2>
           <button aria-label="Close" disabled={saving} onClick={onClose} className="icon-btn"><X size={20}/></button>
         </div>
-        <p className="text-sm text-[var(--muted)]">Only you can access this project until you invite a teammate.</p>
+        <p className="text-sm text-[var(--muted)]">{isDemo ? 'This demo project stays in this tab. Use sample data only.' :
+          'Only you can access this project until you invite a teammate.'}</p>
         {(error || errorMessage) && <p role="alert" className="notice mt-3">{error || errorMessage}</p>}
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
