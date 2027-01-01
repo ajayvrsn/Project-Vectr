@@ -121,6 +121,39 @@ async function checkSignedOutLink(p) {
   await click(p, 'Close issue');
 }
 
+async function checkQuickSearch(p) {
+  const palette = p.getByRole('dialog', { name: 'Quick search' });
+  const input = palette.getByRole('combobox');
+  await p.keyboard.press('Control+k');
+  await input.fill('LAUN-101');
+  await palette.getByRole('option', { name: /Review the mobile release/ }).waitFor();
+  await screenshot(p, 'quick-search');
+  await input.press('Enter');
+  await text(p, 'Ready for a second look');
+  await click(p, 'Close issue');
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  await click(p, 'Quick search');
+  await input.fill('impossible-query-123');
+  await text(palette, 'No matches. Try an issue key or project name.');
+  await input.fill('Launch planning');
+  await palette.getByRole('option', { name: /Launch planning/ }).click();
+  await text(p, 'Review the mobile release');
+  await p.keyboard.press('Meta+k');
+  await input.fill('Second project');
+  await input.press('Enter');
+  await text(p, 'Keep this draft');
+  await p.keyboard.press('Control+k');
+  await input.press('ArrowDown');
+  assert.equal(await input.getAttribute('aria-activedescendant'), 'quick-1');
+  await input.press('ArrowUp');
+  await input.press('Enter');
+  await p.getByLabel('Summary').waitFor();
+  await click(p, 'Cancel');
+  await click(p, 'Quick search');
+  await input.press('Escape');
+  await palette.waitFor({ state: 'detached' });
+}
+
 async function checkMyWork(p) {
   const api = origin + '/api/v1';
   const { user } = await (await p.request.get(api + '/auth/me')).json();
@@ -359,6 +392,7 @@ try {
   assert.equal(await p.getByLabel('Summary').inputValue(), 'Keep this draft');
   await p.locator('dialog button[type=submit]').click();
   await text(p, 'Keep this draft');
+  await checkQuickSearch(p);
   await checkMyWork(p);
   await click(p, 'API explorer');
   await click(p, 'Send REST Request');

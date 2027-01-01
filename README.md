@@ -49,6 +49,7 @@ Owners manage invitations and membership. All members can create, edit and delet
 
 ## Working with issues
 
+- Open **Quick search** from the top bar or press `Ctrl+K` (`Cmd+K` on Mac). Find a project by name or key, search issue titles, keys and descriptions across your projects, or run an action. Use the arrow keys and Enter to choose, or Escape to close. The first 25 matching issues are shown. Type more to narrow the list.
 - Open an issue and choose **Copy link** to share a direct address such as `/#issue=MAP-101`. If the browser blocks clipboard access, copy the selected address manually. Recipients sign in to the same Vectr installation and need existing project access. Invite new teammates from **Members** first. A localhost link only works on your computer. Sharing is disabled in the interactive demo because edits stay in one tab.
 - Drag a card to another column, or use its status menu on a phone or with a keyboard. Swipe across columns on a phone or choose **List** to scroll through all statuses vertically. Vectr remembers the view on this browser.
 - Open **My Work** to see your assignments across all projects. **Open** includes backlog items. **High priority** shows unfinished issues marked High or Highest. **Done** shows completed assignments. Filter by project or sort within each status. The banner always counts all your assignments.

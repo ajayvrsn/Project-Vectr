@@ -319,7 +319,7 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
   return <div className="workspace flex h-dvh flex-col overflow-hidden">
     {isDemo && <DemoBar projectKey={projectKey}/>}
     <Header {...{ user, dark, toggleTheme, project, sidebar, query, search, searchable, select }}
-      projects={projects || []} createIssue={openIssue} createProject={openProject}
+      projects={projects || []} createIssue={openIssue} createProject={openProject} navigate={navigate} selectIssue={selectIssue}
       toggleSidebar={() => setSidebar(!sidebar)}
       logout={isDemo ? undefined : async () => {
         try { await api('/auth/logout', {}); signedOut(); } catch (err) { failure(err); }

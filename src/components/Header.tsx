@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, LogOut, Menu, Moon, Plus, Search, Sun } from 'lucide-react';
-import type { Account, Project } from '../types';
+import type { Account, Issue, Project } from '../types';
+import { CommandPalette } from './CommandPalette';
+import type { View } from './Sidebar';
 import { VectrLogo } from './VectrLogo';
 import { Avatar } from './Avatar';
 
@@ -11,6 +13,8 @@ interface HeaderProps {
   user: Account;
   createIssue: () => void;
   createProject: () => void;
+  navigate: (view: View) => void;
+  selectIssue: (issue: Issue) => void;
   logout?: () => void;
   query: string;
   search: (q: string) => void;
@@ -21,7 +25,7 @@ interface HeaderProps {
   searchable: boolean;
 }
 
-export function Header({ project, projects, select, user, createIssue, createProject,
+export function Header({ project, projects, select, user, createIssue, createProject, navigate, selectIssue,
   logout, query, search, dark, toggleTheme, sidebar, toggleSidebar, searchable }: HeaderProps) {
   const [profile, setProfile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -59,6 +63,7 @@ export function Header({ project, projects, select, user, createIssue, createPro
       <div className="panel">Combine keywords with <code>type:bug priority:high status:in-progress label:api assignee:me</code>. Press Escape to clear.</div>
     </div>}
     <div className="account-tools">
+      {project && <CommandPalette {...{ projects, select, navigate, selectIssue, createIssue, createProject, dark, toggleTheme }}/>}
       {project && <button className="primary" aria-label="Create issue" onClick={createIssue}>
         <Plus size={18}/><span>Create issue</span>
       </button>}
