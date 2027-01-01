@@ -24,8 +24,24 @@ export function profile(row: Record<string, unknown>, includeEmail = false): Use
     avatar: 'data:image/svg+xml,' + encodeURIComponent(svg), role: 'DEVELOPER', department: '' };
 }
 
+const emailAddress = z.string().trim().toLowerCase().email().max(254);
+
+export function configureRegistration(env = process.env): ReadonlySet<string> | undefined {
+  const mode = env.REGISTRATION_MODE ?? 'open';
+  const list = env.BETA_EMAILS?.trim();
+  if (mode === 'open') {
+    if (list) throw Error('Set REGISTRATION_MODE=beta to use BETA_EMAILS or clear BETA_EMAILS.');
+    return;
+  }
+  if (mode !== 'beta') throw Error('REGISTRATION_MODE must be open or beta.');
+  const parsed = z.array(emailAddress).min(1).safeParse(list?.split(','));
+  // Validation details may contain personal email addresses.
+  if (!parsed.success) throw Error('BETA_EMAILS must contain one or more comma-separated email addresses.');
+  return new Set(parsed.data);
+}
+
 const credentials = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: emailAddress,
   password: z.string().min(12).max(256).refine(value => !!value.trim())
 });
 const registration = credentials.extend({ name: z.string().trim().min(1).max(80) });
@@ -46,7 +62,9 @@ const resetInput = credentials.pick({ password: true }).extend({ token: z.string
 const invalidReset = { error: 'This reset link is invalid or expired. Request a new one.' };
 const mailDisabled = { error: 'Account email is disabled on this server. Contact the project administrator.' };
 
-export function authentication(db: DatabaseSync, mail?: AccountMail) {
+export function authentication(db: DatabaseSync, mail?: AccountMail, betaEmails?: ReadonlySet<string>) {
+  if (betaEmails && !mail) throw Error('Beta registration requires MAIL_MODE=smtp or a local mail preview.');
+  const settings = { mailMode: mail?.mode || 'off', privateBeta: !!betaEmails };
   const router = Router();
   const links = mail && accountLinks(db, mail);
   const preview = mail?.mode === 'preview';
@@ -92,6 +110,12 @@ export function authentication(db: DatabaseSync, mail?: AccountMail) {
       const input = (register ? registration : credentials).safeParse(req.body);
       if (!input.success) return res.status(400).json({ error: 'Enter a valid email and a password of 12 to 256 characters.' });
       const { email, password } = input.data;
+      // Gate only new signups. Existing accounts keep login, verification and recovery access.
+      if (register && betaEmails && !betaEmails.has(email)) {
+        return res.status(403).json({
+          error: 'Use your approved beta email or ask the Vectr administrator to add your address.'
+        });
+      }
       let row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
       if (register) {
         const hash = await passwordHash(password);
@@ -116,7 +140,7 @@ export function authentication(db: DatabaseSync, mail?: AccountMail) {
       db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), row.id, now + lifetime);
       res.cookie(cookieName, token, { ...cookieOptions, maxAge: lifetime });
       const user = account(db, row);
-      res.status(register ? 201 : 200).json({ user, mailMode: mail?.mode || 'off' });
+      res.status(register ? 201 : 200).json({ user, ...settings });
       if (links && !user.emailVerified &&
           !db.prepare("SELECT 1 FROM account_tokens WHERE user_id=? AND purpose='verify' AND expires>?").get(row.id, now)) {
         await links.issue(user.id, email, 'verify');
@@ -174,7 +198,7 @@ export function authentication(db: DatabaseSync, mail?: AccountMail) {
   }
 
   router.get('/auth/session', (req, res) => {
-    res.json({ user: current(req), mailMode: mail?.mode || 'off' });
+    res.json({ user: current(req), ...settings });
   });
   router.post('/auth/logout', (req, res) => {
     db.prepare('DELETE FROM sessions WHERE digest=?').run(session(req));

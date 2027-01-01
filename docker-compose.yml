@@ -5,6 +5,8 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      REGISTRATION_MODE: ${REGISTRATION_MODE-open}
+      BETA_EMAILS: ${BETA_EMAILS:-}
       MAIL_MODE: ${MAIL_MODE:-off}
       APP_ORIGIN: ${APP_ORIGIN:-}
       SMTP_HOST: ${SMTP_HOST:-}

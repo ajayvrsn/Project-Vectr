@@ -7,7 +7,8 @@ import { chromium } from 'playwright';
 const origin = 'http://127.0.0.1:3198';
 const server = spawn(process.execPath, ['dist/server.cjs'], {
   windowsHide: true,
-  env: { ...process.env, VECTR_DB: ':memory:', PORT: '3198', HOST: '127.0.0.1', SECURE_COOKIES: 'false', MAIL_MODE: 'off' },
+  env: { ...process.env, VECTR_DB: ':memory:', PORT: '3198', HOST: '127.0.0.1', SECURE_COOKIES: 'false',
+    MAIL_MODE: 'off', REGISTRATION_MODE: 'open', BETA_EMAILS: '' },
   stdio: ['ignore', 'pipe', 'inherit']
 });
 const errors = [];
@@ -120,6 +121,7 @@ try {
   browser = await chromium.launch();
   const p = page = await open(1440, 900);
   await text(p, 'Sign in to Vectr');
+  assert.equal(await p.getByText('Private beta').count(), 0);
   await screenshot(p, 'sign-in');
   await click(p, 'Pause slideshow');
   await click(p, 'Next landscape');

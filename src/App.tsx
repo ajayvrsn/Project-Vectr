@@ -34,8 +34,8 @@ function accountLink(): AccountLink | undefined {
 
 export default function App() {
   const [dark, setDark] = useState(() => localStorage.getItem('vectr_theme') === 'dark');
-  const [session, setSession] = useState<Session>({ user: null, mailMode: 'off' });
-  const { user, mailMode } = session;
+  const [session, setSession] = useState<Session>({ user: null, mailMode: 'off', privateBeta: false });
+  const { user, mailMode, privateBeta } = session;
   const [link, setLink] = useState(accountLink);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState('');
@@ -77,7 +77,7 @@ export default function App() {
     window.addEventListener('focus', refresh);
     return () => { cancelled = true; window.removeEventListener('focus', refresh); };
   }, [user, link, mailMode]);
-  const signedOut = (message = '') => { setError(message); setSession({ user: null, mailMode }); };
+  const signedOut = (message = '') => { setError(message); setSession({ ...session, user: null }); };
   if (checking) return <div className="p-8">Loading Vectr…</div>;
   if (!user || link || (mailMode !== 'off' && !user.emailVerified)) {
     return <AuthPage key={(user?.id ?? 'guest') + (link?.kind ?? '')} isDarkMode={dark}
@@ -85,13 +85,13 @@ export default function App() {
       dismissLink={() => setLink(undefined)} signedOut={signedOut}
       onSession={next => { setError(''); setSession(next); }}/>;
   }
-  return <WorkspacePage key={user.id} user={user} dark={dark} toggleTheme={toggleTheme} invite={invite}
+  return <WorkspacePage key={user.id} user={user} privateBeta={privateBeta} dark={dark} toggleTheme={toggleTheme} invite={invite}
     dismissInvite={() => { history.replaceState(null, '', '/'); setInvite(null); }}
     signedOut={signedOut}/>;
 }
 
-function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedOut }: {
-  user: Session['user']; dark: boolean; toggleTheme: () => void; invite: string | null;
+function WorkspacePage({ user, privateBeta, dark, toggleTheme, invite, dismissInvite, signedOut }: {
+  user: Session['user']; privateBeta: boolean; dark: boolean; toggleTheme: () => void; invite: string | null;
   dismissInvite: () => void; signedOut: (message?: string) => void;
 }) {
   const [projects, setProjects] = useState<Project[]>();
@@ -286,7 +286,7 @@ function WorkspacePage({ user, dark, toggleTheme, invite, dismissInvite, signedO
               onSprintStatus={(id, status) => perform(async () => { await api('/sprints/' + id, { status }, 'PATCH'); await refresh(); })}/>}
             {view === 'epics' && <EpicsView {...{ epics, issues }} currentProject={project} onSelectIssue={selectIssue} onCreateEpic={() => setModal('epic')}/>}
             {view === 'analytics' && <AnalyticsView stats={projectStats(issues, sprints)} />}
-            {view === 'members' && <MembersView {...{ project, user, users, refresh }} />}
+            {view === 'members' && <MembersView {...{ project, user, users, refresh, privateBeta }} />}
             {view === 'api-docs' && <SwaggerExplorer projectId={project.id}/>}
             {view === 'architecture' && <ArchitectureHub/>}
           </>}

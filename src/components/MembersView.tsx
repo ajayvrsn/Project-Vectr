@@ -4,8 +4,8 @@ import { api } from '../api';
 import { Avatar } from './Avatar';
 import type { Project, User } from '../types';
 
-export function MembersView({ project, user, users, refresh }: {
-  project: Project; user: User; users: User[]; refresh: () => void;
+export function MembersView({ project, user, users, refresh, privateBeta }: {
+  project: Project; user: User; users: User[]; refresh: () => void; privateBeta: boolean;
 }) {
   const owner = user.id === project.leadId;
   const [link, setLink] = useState('');
@@ -32,8 +32,11 @@ export function MembersView({ project, user, users, refresh }: {
   return <div className="h-full overflow-y-auto p-4 sm:p-8">
     <h1 className="mb-5 text-2xl font-bold tracking-tight">Members</h1>
     <div className="panel max-w-2xl space-y-4 p-5 text-sm">
-      <p>{owner ? 'Invite one person at a time. Anyone with the link can join and edit this project. The link works once and expires after 24 hours. Creating a new link cancels the previous one.' :
+      <p>{owner ? 'Invite one person at a time. Any signed-in user with the link can join and edit this project. The link works once and expires after 24 hours. Creating a new link cancels the previous one.' :
         'Only the project owner can invite or remove members.'}</p>
+      {owner && privateBeta && <p className="account-note">
+        New users need beta approval before they can accept a project invitation.
+      </p>}
       {owner && <div className="flex flex-wrap gap-2">
         <button className="primary" disabled={pending} onClick={() => manage('generate')}><Link2 size={16}/>Create invite link</button>
         <button className="secondary" disabled={pending} onClick={() => manage('revoke')}>Cancel open invite</button>

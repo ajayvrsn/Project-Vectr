@@ -28,9 +28,9 @@ const issueInput = z.object({
 
 type RecordTypes = { issues: Issue; sprints: Sprint; epics: Epic };
 
-export function createApi(db: DatabaseSync, mail?: AccountMail) {
+export function createApi(db: DatabaseSync, mail?: AccountMail, betaEmails?: ReadonlySet<string>) {
   const router = Router();
-  router.use(authentication(db, mail));
+  router.use(authentication(db, mail, betaEmails));
   router.use(projectRoutes(db));
 
   // All listing queries intersect the requested project with the caller's memberships.
