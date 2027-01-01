@@ -81,6 +81,49 @@ test('private projects, single-use invites, scoped access, assignments and revoc
   await request('/auth/me', owner.cookie, undefined, 401);
 });
 
+test('Trash isolates removed work, preserves details and restricts permanent deletion', async t => {
+  const { request, close } = await serve(':memory:');
+  t.after(close);
+  const owner = await request('/auth/register', '', account('lead'), 201);
+  const member = await request('/auth/register', '', account('member'), 201);
+  const { project } = await request('/projects', owner.cookie, { name: 'Work', key: 'WK' }, 201);
+  const other = await request('/projects', owner.cookie, { name: 'Other', key: 'OT' }, 201);
+  const scope = '?projectId=' + project.id;
+  const path = '/projects/' + project.id;
+  const { token } = await request(path + '/invite', owner.cookie, {}, 201);
+  await request('/join', member.cookie, { token });
+  const { issue } = await request('/issues', owner.cookie, {
+    projectId: project.id, summary: 'Restore me', status: 'IN_PROGRESS', assigneeId: member.user.id
+  }, 201);
+  const detail = '/issues/' + issue.key;
+  const entry = '/trash/' + issue.id;
+  await request(detail + '/comments', member.cookie, { content: 'Keep this comment' }, 201);
+  await request(detail + '/attachments', owner.cookie, { url: 'https://example.org/report' }, 201);
+  const before = await request(detail, owner.cookie);
+  await request(detail, member.cookie, {}, 200, 'DELETE');
+  await request(detail, owner.cookie, undefined, 404);
+  await request(detail + '/comments', member.cookie, { content: 'Late' }, 404);
+  assert.equal((await request('/issues?search=restore', member.cookie)).total, 0);
+  assert.equal((await request('/analytics/stats' + scope, owner.cookie)).stats.totalIssues, 0);
+  assert.equal((await request('/workspace' + scope, owner.cookie)).issues.length, 0);
+  assert.equal((await request('/trash' + scope, member.cookie)).entries[0].key, issue.key);
+  await request(entry + '/restore?projectId=' + other.project.id, owner.cookie, {}, 404);
+  await request(entry + scope, member.cookie, {}, 403, 'DELETE');
+  await request(entry + '/restore' + scope, member.cookie, {});
+  assert.deepEqual(await request(detail, owner.cookie), before);
+  await request(entry + '/restore' + scope, owner.cookie, {}, 404);
+  await request(detail, owner.cookie, {}, 200, 'DELETE');
+  await request(path + '/members/' + member.user.id, owner.cookie, {}, 200, 'DELETE');
+  await request('/trash' + scope, member.cookie, undefined, 404);
+  await request(entry + '/restore' + scope, member.cookie, {}, 404);
+  await request(entry + '/restore' + scope, owner.cookie, {});
+  assert.equal((await request(detail, owner.cookie)).issue.assigneeId, undefined);
+  await request(detail, owner.cookie, {}, 200, 'DELETE');
+  await request(entry + scope, owner.cookie, {}, 200, 'DELETE');
+  await request(entry + '/restore' + scope, owner.cookie, {}, 404);
+  assert.deepEqual((await request('/trash' + scope, owner.cookie)).entries, []);
+});
+
 test('restart preserves login, issues, history, counters and real project metrics', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'vectr-test-'));
   const file = join(dir, 'test.sqlite');

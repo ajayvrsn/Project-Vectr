@@ -21,6 +21,7 @@ import { CreateIssueModal } from './components/CreateIssueModal';
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { AuthPage, type AccountLink, type Session } from './components/AuthPage';
 import { MembersView } from './components/MembersView';
+import { TrashView } from './components/TrashView';
 import { Dialog } from './components/Dialog';
 import type { Project, User, Issue, Epic, Sprint, Comment, ActivityLog, Attachment } from './types';
 
@@ -361,6 +362,8 @@ function WorkspacePage({ user, privateBeta = false, dark, toggleTheme, invite, d
             {view === 'epics' && <EpicsView {...{ epics, issues }} currentProject={project} onSelectIssue={selectIssue} onCreateEpic={() => setModal('epic')}/>}
             {view === 'analytics' && <AnalyticsView stats={projectStats(issues, sprints)} />}
             {view === 'members' && <MembersView {...{ project, user, users, refresh, privateBeta }} />}
+            {view === 'trash' && <TrashView project={project} owner={user.id === project.leadId}
+              refresh={refresh} onOpen={selectIssue}/>}
             {!isDemo && view === 'api-docs' && <SwaggerExplorer projectId={project.id}/>}
             {!isDemo && view === 'architecture' && <ArchitectureHub/>}
           </>}

@@ -45,7 +45,13 @@ When you create a project in an empty account, the board walks you through addin
 4. Use **Backlog** to create, start or finish a sprint. Work without a sprint is listed under **Backlog & unscheduled**, including cards already on Board. Use the sprint dropdown on a row to plan it. Moving an issue to Backlog clears its sprint. Finishing a sprint keeps its issues and their statuses.
 5. Use **Roadmap** to create an epic. Link issues to it from the issue editor. Use **Reports** for completed points, open bugs, issue status and sprint progress calculated from current project data.
 
-Owners manage invitations and membership. All members can create, edit and delete issues, add comments and HTTPS links, and manage sprints and epics. Deleting an issue also removes its history, links and comments. Removing a member unassigns their issues. The app refreshes the project when the window regains focus and every 30 seconds while visible. Reopen an issue to see new comments from teammates. Concurrent changes to the same field use the latest save.
+Owners manage invitations and membership. All members can create and edit issues, add comments and HTTPS links, and manage sprints and epics. Removing a member unassigns their issues. The app refreshes the project when the window regains focus and every 30 seconds while visible. Reopen an issue to see new comments from teammates. Concurrent changes to the same field use the latest save.
+
+### Trash and restore
+
+Choose **Move issue to Trash** in the issue drawer. The issue disappears from boards, search, direct links and reports. Any current project member can open **Trash** and restore it with the original key, status, sprint, comments, links and history. If its assignee has left the project, it returns unassigned.
+
+Trash has no automatic expiry. Only the project owner can choose **Delete forever**. This removes the issue from the live database. Earlier backups can still contain it. Issues deleted before this feature was installed cannot be recovered from Trash.
 
 ## Working with issues
 

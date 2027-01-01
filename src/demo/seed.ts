@@ -99,5 +99,6 @@ export function sampleWorkspace() {
     id: 'created-' + i.id, issueId: i.id, userId: i.reporterId, field: 'issue', oldValue: 'New', newValue: i.key, timestamp: i.createdAt
   }));
   const counters: Record<string, number> = { MAP: 100 + atlas.length, NOTE: 100 + notes.length };
-  return { projects, sprints, epics, issues, activity, comments, attachments: [] as Attachment[], counters };
+  const trash: { issue: Issue; deletedAt: string }[] = [];
+  return { projects, sprints, epics, issues, activity, comments, attachments: [] as Attachment[], counters, trash };
 }
