@@ -82,6 +82,16 @@ try {
   await text(p, 'My map experiment');
   await p.reload();
   await text(p, '3 of 9 issues done');
+  await click(p, 'My map experiment');
+  const key = await p.getByRole('dialog').getAttribute('aria-label');
+  p.once('dialog', prompt => prompt.accept());
+  await click(p, 'Move issue to Trash');
+  await text(p, '3 of 8 issues done');
+  await click(p, 'Trash');
+  await click(p, 'Restore ' + key);
+  await text(p, 'Trash is empty');
+  await click(p, 'Board');
+  await text(p, '3 of 9 issues done');
   await click(p, 'Fix offline map tiles');
   await text(p, 'Ready for a field test');
   await click(p, 'Close issue');

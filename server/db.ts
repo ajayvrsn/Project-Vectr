@@ -48,6 +48,11 @@ export function openDatabase(file = 'data/vectr.sqlite') {
       data TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS issues_by_project ON issues(project_id);
+    CREATE TABLE IF NOT EXISTS issue_trash (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+      deleted_at TEXT NOT NULL, issue TEXT NOT NULL, events TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS trash_by_project ON issue_trash(project_id, deleted_at);
     CREATE TABLE IF NOT EXISTS events (
       issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT NOT NULL
     );

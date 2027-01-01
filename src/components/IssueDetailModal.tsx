@@ -112,12 +112,12 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
             </button>
             <button disabled={busy}
               onClick={() => {
-                if (confirm(`Are you sure you want to delete ${issue.key}?`)) {
+                if (confirm(`Move ${issue.key} to Trash? Project members can restore it later.`)) {
                   onDeleteIssue(issue.id);
                 }
               }}
               className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-950/50 text-[var(--muted)] hover:text-red-600 dark:hover:text-red-400 transition"
-              aria-label="Delete issue" title="Delete Issue"
+              aria-label="Move issue to Trash" title="Move issue to Trash"
             >
               <Trash2 className="w-4 h-4" />
             </button>

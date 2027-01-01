@@ -6,6 +6,7 @@ import { authentication } from './auth.js';
 import type { AccountMail } from './mail.js';
 import { transaction } from './db.js';
 import { members, projectRoutes } from './projects.js';
+import { moveToTrash, trashRoutes } from './trash.js';
 import type { Issue, Sprint, Epic, Project } from '../src/types';
 import { projectStats } from '../src/stats.js';
 
@@ -32,6 +33,7 @@ export function createApi(db: DatabaseSync, mail?: AccountMail, betaEmails?: Rea
   const router = Router();
   router.use(authentication(db, mail, betaEmails));
   router.use(projectRoutes(db));
+  router.use('/trash', trashRoutes(db));
 
   // All listing queries intersect the requested project with the caller's memberships.
   function list<K extends keyof RecordTypes>(table: K, userId: string, project?: Project): RecordTypes[K][] {
@@ -188,7 +190,7 @@ export function createApi(db: DatabaseSync, mail?: AccountMail, betaEmails?: Rea
   };
   router.patch(['/issues/:id', '/issues/:id/status'], update);
   router.delete('/issues/:id', (_, res) => {
-    db.prepare('DELETE FROM issues WHERE id=?').run(res.locals.issue.id);
+    moveToTrash(db, res.locals.issue);
     res.json({ issue: res.locals.issue });
   });
   router.post('/issues/:id/comments', (req, res) => {

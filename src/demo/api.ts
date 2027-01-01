@@ -82,10 +82,8 @@ function route(db: Workspace, path: string, body: object, method: string) {
       return { issue };
     }
     if (method === 'DELETE') {
+      (db.trash ??= []).unshift({ issue, deletedAt: new Date().toISOString() });
       db.issues = db.issues.filter(i => i.id !== id);
-      db.comments = db.comments.filter(c => c.issueId !== id);
-      db.activity = db.activity.filter(a => a.issueId !== id);
-      db.attachments = db.attachments.filter(a => a.issueId !== id);
       return { ok: true };
     }
     if (method === 'POST' && child === 'comments') {
@@ -117,6 +115,21 @@ function route(db: Workspace, path: string, body: object, method: string) {
   const project = db.projects.find(p => p.id === projectId);
   if (!project) throw Error('This action is unavailable in the demo.');
   const belongs = (record: { projectId: string }) => record.projectId === project.id;
+  if (collection === 'trash') {
+    const trash = db.trash ?? [];
+    if (method === 'GET') return { entries: trash.filter(t => belongs(t.issue))
+      .map(({ issue: { id, key, summary }, deletedAt }) => ({ id, key, summary, deletedAt })) };
+    const entry = trash.find(t => belongs(t.issue) && t.issue.id === id);
+    if (!entry) throw Error('This issue is no longer in Trash.');
+    if (method === 'POST' && child === 'restore') db.issues.push(entry.issue);
+    else if (method === 'DELETE' && project.leadId === demoUser.id) {
+      db.comments = db.comments.filter(c => c.issueId !== id);
+      db.activity = db.activity.filter(a => a.issueId !== id);
+      db.attachments = db.attachments.filter(a => a.issueId !== id);
+    } else throw Error('This action is unavailable.');
+    db.trash = trash.filter(t => t !== entry);
+    return { issue: entry.issue };
+  }
   if (resource === '/workspace' && method === 'GET') {
     return { users: members(project.id), issues: db.issues.filter(belongs),
       sprints: db.sprints.filter(belongs), epics: db.epics.filter(belongs) };

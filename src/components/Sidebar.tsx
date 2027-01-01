@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChartNoAxesColumn, CodeXml, Columns3, Layers, List, ListChecks, Map, Plus, Users, X } from 'lucide-react';
+import { ChartNoAxesColumn, CodeXml, Columns3, Layers, List, ListChecks, Map, Plus, Trash2, Users, X } from 'lucide-react';
 import type { Project } from '../types';
 import { isDemo } from '../environment';
 
@@ -7,6 +7,7 @@ const links = [
   ['my-work', 'My Work', ListChecks],
   ['board', 'Board', Columns3], ['backlog', 'Backlog', List], ['epics', 'Roadmap', Map],
   ['analytics', 'Reports', ChartNoAxesColumn], ['members', 'Members', Users],
+  ['trash', 'Trash', Trash2],
   ['api-docs', 'API explorer', CodeXml], ['architecture', 'Architecture', Layers]
 ] as const;
 export type View = typeof links[number][0];
