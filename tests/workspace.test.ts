@@ -46,12 +46,14 @@ test('private projects, single-use invites, scoped access, assignments and revoc
   const { issue } = await request('/issues', owner.cookie, { projectId, summary: 'Review' }, 201);
   const detail = '/issues/' + issue.id;
   await request(detail, guest.cookie, undefined, 404);
+  await request('/issues/' + issue.key, guest.cookie, undefined, 404);
   await request('/issues/' + issue.key, guest.cookie, { status: 'DONE' }, 404, 'PATCH');
   await request(detail + '/comments', guest.cookie, { content: 'hello' }, 404);
   await request('/issues', guest.cookie, { projectId, summary: 'Comment' }, 404);
   assert.equal((await request('/analytics/stats', guest.cookie)).stats.totalIssues, 0);
   const { token } = await request(path + '/invite', owner.cookie, {}, 201);
   await request('/join', guest.cookie, { token });
+  assert.equal((await request('/issues/' + issue.key, guest.cookie)).issue.id, issue.id);
   await request('/join', stranger.cookie, { token }, 404);
   await request(path + '/invite', guest.cookie, {}, 403);
   assert.equal((await request('/users?projectId=' + projectId, guest.cookie)).users.length, 2);
@@ -69,6 +71,7 @@ test('private projects, single-use invites, scoped access, assignments and revoc
   await request(detail + '/comments', guest.cookie, { content: 'Ready' }, 201);
   assert.equal((await request(detail, owner.cookie)).comments[0].userId, guest.user.id);
   await request(path + '/members/' + guest.user.id, owner.cookie, {}, 200, 'DELETE');
+  await request('/issues/' + issue.key, guest.cookie, undefined, 404);
   assert.equal((await request(detail, owner.cookie)).issue.assigneeId, undefined);
   await request(detail, guest.cookie, {}, 404, 'DELETE');
   assert.deepEqual((await request(assignments, guest.cookie)).issues, [own.issue]);

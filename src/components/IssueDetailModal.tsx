@@ -1,7 +1,9 @@
 import { Avatar } from './Avatar';
 import { Dialog } from './Dialog';
-import React, { useState } from 'react';
-import { X, MessageSquare, History, Copy, Trash2, Edit2, Send, Link2, ExternalLink } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, MessageSquare, History, Copy, Trash2, Edit2, Send, Link2, ExternalLink, Check } from 'lucide-react';
+import { isDemo } from '../environment';
+import { issueUrl } from '../issueLinks';
 import { Issue, Comment, ActivityLog, Attachment, User, Epic, Sprint, IssueStatus, IssuePriority } from '../types';
 import { renderTypeIcon } from './BoardView';
 
@@ -51,6 +53,20 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
   const [uploadFileName, setUploadFileName] = useState('');
 
   const [summary, setSummary] = useState(issue.summary);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  useEffect(() => {
+    if (copyState !== 'copied') return;
+    const timer = setTimeout(() => setCopyState('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+  async function copyIssueLink() {
+    try {
+      await navigator.clipboard.writeText(issueUrl(issue.key));
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
   const handleSaveDescription = async () => {
     if (await onUpdateIssue(issue.id, { summary, description: descriptionText })) setIsEditingDescription(false);
   };
@@ -72,14 +88,19 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
         className="w-full max-w-4xl bg-[var(--surface)] h-full shadow-2xl flex flex-col overflow-hidden text-[var(--ink)] transition-colors duration-200"
       >
         {/* Drawer Header */}
-        <div className="px-3 sm:px-6 py-4 border-b border-[var(--line)] flex items-center justify-between gap-4 bg-[var(--wash)]">
+        <div className="px-3 sm:px-6 py-3 shrink-0 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-2 bg-[var(--wash)]">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--muted)]">
             {renderTypeIcon(issue.type)}
             <span className="tabular-nums font-bold text-[var(--ink)] text-sm">{issue.key}</span>
             <span className="hidden sm:inline">/ Issue details</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 ml-auto">
+            {!isDemo && <button onClick={copyIssueLink} aria-label="Copy issue link"
+              title="Copy link for project members" className="secondary px-2 text-[var(--accent)]">
+              {copyState === 'copied' ? <Check size={16}/> : <Link2 size={16}/>}
+              <span aria-live="polite">{copyState === 'copied' ? 'Copied' : 'Copy link'}</span>
+            </button>}
             <button disabled={busy}
               onClick={onDuplicate}
               title="Duplicate issue"
@@ -110,6 +131,12 @@ export const IssueDetailModal: React.FC<IssueDetailModalProps> = ({
           </div>
         </div>
 
+        {!isDemo && copyState === 'manual' && <div className="shrink-0 px-4 py-3 text-sm border-b border-[var(--line)]">
+          <label>Copy this link for project members
+            <input className="field mt-1" readOnly autoFocus value={issueUrl(issue.key)}
+              onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()}/>
+          </label>
+        </div>}
         {error && <p className="notice" role="alert">{error}</p>}
         {/* Drawer Body - Left Main Content & Right Sidebar Metadata */}
         <div className="flex-1 flex flex-col md:flex-row overflow-y-auto [overflow-wrap:anywhere]">

@@ -52,6 +52,8 @@ try {
   assert.equal(await p.getByRole('dialog').count(), 0);
   assert.equal(await p.getByText('API explorer').count(), 0);
   await click(p, 'Fix offline map tiles');
+  assert.equal(await p.getByRole('button', { name: 'Copy issue link' }).count(), 0);
+  assert.equal(p.url(), url + '#invite=ignored');
   await p.getByLabel('Comment', { exact: true }).fill('Ready for a field test');
   await click(p, 'Save Comment');
   await text(p, 'Ready for a field test');
