@@ -90,6 +90,13 @@ try {
 
   const phone = await open(390, 844, '#reset=ignored');
   await click(phone, 'Dark mode');
+  await click(phone, 'Quick search');
+  const palette = phone.getByRole('dialog', { name: 'Quick search' });
+  await palette.getByRole('combobox').fill('NOTE-101');
+  await palette.getByRole('option', { name: /Sync photos/ }).waitFor();
+  await screenshot(phone, 'quick-search');
+  await palette.getByRole('option', { name: /Sync photos/ }).click();
+  await click(phone, 'Close issue');
   await click(phone, 'Toggle navigation');
   await click(phone, 'My Work');
   await text(phone, 'Sync photos over Wi-Fi');

@@ -69,7 +69,9 @@ function route(db: Workspace, path: string, body: object, method: string) {
     }
   }
   if (resource === '/issues' && method === 'GET') {
-    return { issues: db.issues.filter(i => i.assigneeId === demoUser.id) };
+    const term = params.get('search')?.toLowerCase() ?? '';
+    return { issues: db.issues.filter(i => (!params.has('assigneeId') || i.assigneeId === params.get('assigneeId')) &&
+      [i.key, i.summary, i.description].some(text => text.toLowerCase().includes(term))) };
   }
   if (collection === 'issues' && id) {
     const issue = db.issues.find(i => i.id === id);

@@ -10,6 +10,7 @@ const links = [
   ['api-docs', 'API explorer', CodeXml], ['architecture', 'Architecture', Layers]
 ] as const;
 export type View = typeof links[number][0];
+export const workspaceLinks = links.filter(([id]) => !isDemo || (id !== 'api-docs' && id !== 'architecture'));
 
 export function Sidebar({ project, view, navigate, close, createProject }: {
   project: Project; view: View; navigate: (view: View) => void;
@@ -21,7 +22,7 @@ export function Sidebar({ project, view, navigate, close, createProject }: {
       <button className="icon-btn" aria-label="Close navigation" onClick={close}><X size={18}/></button>
     </div>
     <nav aria-label="Project">
-      {links.filter(([id]) => !isDemo || (id !== 'api-docs' && id !== 'architecture')).map(([id, label, Icon]) => <React.Fragment key={id}>
+      {workspaceLinks.map(([id, label, Icon]) => <React.Fragment key={id}>
         {(id === 'my-work' || id === 'api-docs') && <h3>{id === 'my-work' ? 'Workspace' : 'Developer tools'}</h3>}
         <button aria-current={view === id ? 'page' : undefined} onClick={() => navigate(id)}>
           <Icon size={19}/>{label}
